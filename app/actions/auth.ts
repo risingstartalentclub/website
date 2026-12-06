@@ -1,12 +1,14 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { adminPath, isAdminDestination } from "@/lib/admin-path";
 import { parentPanelPath } from "@/lib/parent-panel";
+import { passwordResetOrigin } from "@/lib/site-origin";
 import { safeNextPath } from "@/lib/safe-next";
 import { isSupabaseConfigured, supabaseSetupMessage } from "@/lib/supabase/env";
-import { limitLogin, limitSignup } from "@/lib/public-limits";
+import { limitLogin, limitPasswordReset, limitSignup } from "@/lib/public-limits";
 import { emailError, mobileError, normalizeEmail, normalizeMobile, passwordError } from "@/lib/validation";
 
 export type AuthState = {
@@ -137,6 +139,77 @@ export async function signInAdmin(
     return { error: "This account cannot open that page." };
   }
   redirect(adminPath);
+}
+
+const passwordResetSentMessage =
+  "If that email has an account, we sent a link to choose a new password. Open the link in this browser, and check the spam folder if it is not in the inbox.";
+
+export async function requestPasswordReset(
+  _previous: AuthState,
+  formData: FormData,
+): Promise<AuthState> {
+  const email = normalizeEmail(String(formData.get("email") ?? ""));
+  const invalidEmail = emailError(email);
+  if (invalidEmail) return { error: invalidEmail };
+  if (!isSupabaseConfigured()) return { error: supabaseSetupMessage };
+
+  const limited = await limitPasswordReset(email);
+  if (!limited.allowed) return { error: limited.message };
+
+  const origin = passwordResetOrigin(await headers());
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${origin}/auth/callback`,
+  });
+
+  if (error && error.code !== "user_not_found" && !/user not found/i.test(error.message)) {
+    if (error.code === "over_email_send_rate_limit" || error.status === 429) {
+      return { error: "Too many emails. Please wait a few minutes and try again." };
+    }
+    return { error: "We could not send the reset email. Please try again in a moment." };
+  }
+
+  return { message: passwordResetSentMessage };
+}
+
+export async function updatePassword(
+  _previous: AuthState,
+  formData: FormData,
+): Promise<AuthState> {
+  const password = String(formData.get("password") ?? "");
+  const confirmPassword = String(formData.get("confirmPassword") ?? "");
+  const invalidPassword = passwordError(password, "signup");
+  if (invalidPassword) return { error: invalidPassword };
+  if (password !== confirmPassword) return { error: "Those passwords do not match." };
+  if (!isSupabaseConfigured()) return { error: supabaseSetupMessage };
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return { error: "This reset link is invalid or has expired. Request a new one." };
+  }
+
+  const { data: parent } = await supabase.from("parents").select("id").eq("id", user.id).maybeSingle();
+  if (!parent) {
+    await supabase.auth.signOut();
+    return { error: "This email is not a parent account." };
+  }
+
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) {
+    if (error.code === "same_password") return { error: "Choose a different password." };
+    if (error.code === "weak_password") {
+      return { error: "Use at least 8 characters, including one letter and one number." };
+    }
+    if (error.code === "over_request_rate_limit" || error.status === 429) {
+      return { error: "Too many attempts. Please wait a few minutes and try again." };
+    }
+    return { error: "We could not update the password. Request a new link and try again." };
+  }
+
+  redirect(parentPanelPath);
 }
 
 export async function signOut(formData?: FormData) {

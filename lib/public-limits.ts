@@ -5,6 +5,7 @@ import {
   contactSubjects,
   entrySubjects,
   loginSubjects,
+  passwordResetSubjects,
   signupSubjects,
   type RateLimitDecision,
 } from "@/lib/rate-limit";
@@ -19,6 +20,11 @@ export async function limitLogin(
 ): Promise<RateLimitDecision> {
   const ip = await visitorAddress();
   return consumeRateLimit("login", loginSubjects(ip, email, scope));
+}
+
+export async function limitPasswordReset(email: string): Promise<RateLimitDecision> {
+  const ip = await visitorAddress();
+  return consumeRateLimit("password-reset", passwordResetSubjects(ip, email));
 }
 
 export async function limitSignup(

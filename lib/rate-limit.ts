@@ -96,6 +96,14 @@ export function loginSubjects(ip: string, email: string, scope: "public" | "admi
   return subjects;
 }
 
+export function passwordResetSubjects(ip: string, email: string): LimitSubject[] {
+  return [
+    { id: `ip:${ip}`, limit: 10, windowMs: ONE_HOUR },
+    { id: `email:${email}`, limit: 5, windowMs: ONE_HOUR },
+    { id: "global", limit: 60, windowMs: ONE_HOUR },
+  ];
+}
+
 export function signupSubjects(ip: string, email: string, mobile: string): LimitSubject[] {
   return [
     { id: `ip:${ip}`, limit: 20, windowMs: ONE_HOUR },

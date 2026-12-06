@@ -1,18 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState, type FormEvent } from "react";
+import { useActionState, useId, useState, type FormEvent } from "react";
 import { signIn, signInAdmin, signUp, type AuthState } from "@/app/actions/auth";
 import { Icon } from "@/components/icon";
 import { emailError, mobileError, passwordError } from "@/lib/validation";
 
-const fieldClass =
+export const fieldClass =
   "font-body-md text-body-md w-full rounded-lg bg-surface px-3 py-2 text-on-surface shadow-sm outline-none placeholder:text-[14px] placeholder:leading-5 focus:bg-surface-container-lowest";
 
-const playfulFieldClass =
+export const playfulFieldClass =
   "font-body-md text-body-md w-full rounded-2xl border-2 border-secondary-fixed bg-surface-container-low px-4 py-3 text-on-surface outline-none placeholder:text-[14px] placeholder:leading-5 focus:border-secondary focus:bg-surface-container-lowest";
 
-function PasswordEye({ hidden }: { hidden: boolean }) {
+export function PasswordEye({ hidden }: { hidden: boolean }) {
   return (
     <svg
       aria-hidden="true"
@@ -74,6 +74,7 @@ export function AuthForm({
   const isSignup = mode === "signup";
   const inputClass = playful ? playfulFieldClass : fieldClass;
   const [showPassword, setShowPassword] = useState(false);
+  const passwordId = useId();
   const [mobile, setMobile] = useState("");
   const [fieldErrors, setFieldErrors] = useState<{
     guardianName?: string;
@@ -180,10 +181,23 @@ export function AuthForm({
           <span className="font-body-sm text-body-sm text-error">{fieldErrors.email}</span>
         ) : null}
       </label>
-      <label className="flex flex-col gap-1">
-        <span className="font-label-sm text-label-sm text-primary">Password</span>
+      <div className="flex flex-col gap-1">
+        <span className="flex items-center justify-between gap-3">
+          <label htmlFor={passwordId} className="font-label-sm text-label-sm text-primary">
+            Password
+          </label>
+          {isSignup || adminGate ? null : (
+            <Link
+              href="/forgot-password"
+              className="font-label-sm text-label-sm font-semibold text-secondary"
+            >
+              Forgot password?
+            </Link>
+          )}
+        </span>
         <span className="relative block">
           <input
+            id={passwordId}
             name="password"
             required
             type={showPassword ? "text" : "password"}
@@ -213,7 +227,7 @@ export function AuthForm({
         {fieldErrors.password ? (
           <span className="font-body-sm text-body-sm text-error">{fieldErrors.password}</span>
         ) : null}
-      </label>
+      </div>
       {state?.error ? <p className="font-body-sm text-body-sm text-error">{state.error}</p> : null}
       {state?.message ? (
         <p className="font-body-sm text-body-sm rounded-lg bg-surface-container-low p-space-sm text-primary">

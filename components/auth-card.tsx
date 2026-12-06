@@ -1,6 +1,7 @@
 "use client";
 
 import { AuthForm } from "@/components/auth-form";
+import { ForgotPasswordForm, ResetLinkNotice, ResetPasswordForm } from "@/components/password-reset-form";
 import { Icon } from "@/components/icon";
 import { assets } from "@/lib/content";
 
@@ -18,16 +19,39 @@ function Spark({ className }: { className: string }) {
   );
 }
 
+const asideCopy = {
+  login: {
+    title: "Welcome back, star family.",
+    body: "Pick up your family’s place in the club. Contests stay free, friendly, and reviewed by a certified jury.",
+  },
+  signup: {
+    title: "A new star starts here.",
+    body: "Parents and guardians can open a free account and help a young talent join the club.",
+  },
+  forgot: {
+    title: "We’ll help you back in.",
+    body: "Enter the email on the parent account. We’ll send a link to choose a new password.",
+  },
+  reset: {
+    title: "A fresh password, then you’re in.",
+    body: "Choose a new password for the parent account. Use at least 8 characters, with a letter and a number.",
+  },
+} as const;
+
 export function AuthCard({
   mode,
   nextPath,
   adminGate = false,
+  notice,
 }: {
-  mode: "login" | "signup";
+  mode: "login" | "signup" | "forgot" | "reset";
   nextPath?: string;
   adminGate?: boolean;
+  notice?: string;
 }) {
-  const isSignup = mode === "signup";
+  const copy = asideCopy[mode];
+  const title = mode === "reset" && notice ? "Let’s try that link again." : copy.title;
+  const body = mode === "reset" && notice ? "Request a new link and open it in this browser." : copy.body;
 
   return (
     <section className="relative min-h-[calc(100dvh-4rem)] overflow-hidden bg-gradient-to-b from-secondary-fixed/80 via-surface to-tertiary-fixed/45">
@@ -48,12 +72,10 @@ export function AuthCard({
             Rising Star Talent Club
           </p>
           <h1 className="font-headline-lg text-headline-lg relative mt-3 text-on-primary lg:text-headline-xl">
-            {isSignup ? "A new star starts here." : "Welcome back, star family."}
+            {title}
           </h1>
           <p className="font-body-md text-body-md relative mt-3 max-w-md text-surface-container-highest">
-            {isSignup
-              ? "Parents and guardians can open a free account and help a young talent join the club."
-              : "Pick up your family’s place in the club. Contests stay free, friendly, and reviewed by a certified jury."}
+            {body}
           </p>
           <ul className="relative mt-5 grid grid-cols-3 gap-2 lg:grid-cols-1 lg:gap-3">
             {highlights.map((item) => (
@@ -85,19 +107,25 @@ export function AuthCard({
               Kids club
             </span>
           </div>
-          <AuthForm
-            mode={mode}
-            nextPath={nextPath}
-            adminGate={adminGate}
-            allowSignup={!adminGate}
-            headingClassName=""
-            note={
-              isSignup
-                ? "Tell us about the parent or guardian, then pick a password."
-                : "Use the email and password from your parent account."
-            }
-            playful
-          />
+          {mode === "forgot" ? (
+            <ForgotPasswordForm />
+          ) : mode === "reset" ? (
+            notice ? <ResetLinkNotice message={notice} /> : <ResetPasswordForm />
+          ) : (
+            <AuthForm
+              mode={mode}
+              nextPath={nextPath}
+              adminGate={adminGate}
+              allowSignup={!adminGate}
+              headingClassName=""
+              note={
+                mode === "signup"
+                  ? "Tell us about the parent or guardian, then pick a password."
+                  : "Use the email and password from your parent account."
+              }
+              playful
+            />
+          )}
         </div>
       </div>
     </section>
