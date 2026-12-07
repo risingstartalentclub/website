@@ -105,7 +105,14 @@ export async function POST(request: Request) {
       currency: order.currency,
     });
     if (saveError) {
-      return fail(500, "Run supabase/9-payments-and-city.sql in the Supabase SQL editor, then try again.");
+      console.error("create-order: could not save payment row", saveError.code, saveError.message);
+      if (saveError.code === "42P01" || saveError.code === "PGRST205") {
+        return fail(500, "Run supabase/9-payments-and-city.sql in the Supabase SQL editor, then try again.");
+      }
+      if (saveError.code === "42501") {
+        return fail(500, "Payment setup error: SUPABASE_SERVICE_ROLE_KEY is not the service role key. Please contact us.");
+      }
+      return fail(500, "We could not start the payment. Please try again in a moment.");
     }
     return Response.json({
       ok: true,
