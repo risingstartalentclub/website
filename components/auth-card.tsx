@@ -95,8 +95,8 @@ export function AuthCard({
           </ul>
         </aside>
 
-        <div className="rounded-[2rem] bg-surface-container-lowest px-5 py-6 shadow-xl ring-4 ring-white/80 sm:px-8 sm:py-8 lg:order-1">
-          <div className="mb-5 flex items-center gap-3">
+        <div className="rs-panel shadow-xl sm:p-8 lg:order-1">
+          <div className="flex items-center gap-3">
             <img
               alt="Rising Star Talent Club"
               src={assets.logo}

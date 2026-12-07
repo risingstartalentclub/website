@@ -129,6 +129,14 @@ export function entrySubjects(ip: string, email: string): LimitSubject[] {
   ];
 }
 
+export function paymentSubjects(ip: string, email: string): LimitSubject[] {
+  return [
+    { id: `ip:${ip}`, limit: 30, windowMs: ONE_HOUR },
+    { id: `email:${email}`, limit: 20, windowMs: ONE_HOUR },
+    { id: "global", limit: 400, windowMs: ONE_HOUR },
+  ];
+}
+
 function plausibleIp(value: string) {
   if (value.length < 2 || value.length > 45) return false;
   if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(value)) {

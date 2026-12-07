@@ -4,12 +4,18 @@ import { revalidatePath } from "next/cache";
 import { limitEntry } from "@/lib/public-limits";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured, supabaseSetupMessage } from "@/lib/supabase/env";
-import { ageError, genderError, instagramError } from "@/lib/validation";
+import { paymentForEntry } from "@/lib/payments";
+import { rupeesToPaise } from "@/lib/razorpay";
+import { createServiceClient, isServiceRoleConfigured, paymentSetupMessage } from "@/lib/supabase/service";
+import { ageError, cityError, genderError, instagramError } from "@/lib/validation";
 
 export type EntryState = {
   ok: boolean;
   message: string;
   instruction?: string;
+  participantId?: string;
+  /** Set when a paid contest needs a payment before this entry can be saved. */
+  needsPayment?: boolean;
 } | null;
 
 const schemaMessage =
@@ -34,6 +40,8 @@ export async function submitEntry(
 ): Promise<EntryState> {
   const contestSlug = String(formData.get("contestSlug") ?? "").trim();
   const existingId = String(formData.get("participantId") ?? "").trim();
+  const paymentOrderId = String(formData.get("paymentOrderId") ?? "").trim();
+  const city = String(formData.get("city") ?? "").trim().replace(/\s+/g, " ");
 
   if (!isSupabaseConfigured()) {
     return { ok: false, message: supabaseSetupMessage };
@@ -64,13 +72,13 @@ export async function submitEntry(
 
   let { data: contest, error: contestError } = await supabase
     .from("contests")
-    .select("name, registration_status, participation_message")
+    .select("name, registration_status, entry_fee, participation_message")
     .eq("slug", contestSlug)
     .maybeSingle();
   if (contestError?.code === "42703") {
     const retry = await supabase
       .from("contests")
-      .select("name, registration_status")
+      .select("name, registration_status, entry_fee")
       .eq("slug", contestSlug)
       .maybeSingle();
     contest = retry.data ? { ...retry.data, participation_message: null } : null;
@@ -83,6 +91,29 @@ export async function submitEntry(
     return { ok: false, message: "Choose an open contest before submitting." };
   }
 
+  const invalidCity = cityError(city);
+  if (invalidCity) return { ok: false, message: invalidCity };
+
+  // Paid contests: the server checks for a verified, unused Razorpay payment
+  // before it saves anything. The database refuses paid entries from browsers.
+  const paid = rupeesToPaise(contest.entry_fee) > 0;
+  let paymentRowId: string | null = null;
+  if (paid) {
+    if (!isServiceRoleConfigured()) return { ok: false, message: paymentSetupMessage };
+    if (!/^order_[A-Za-z0-9]{6,40}$/.test(paymentOrderId)) {
+      return { ok: false, needsPayment: true, message: "Pay the entry fee to finish this registration." };
+    }
+    const payment = await paymentForEntry(createServiceClient(), {
+      orderId: paymentOrderId,
+      userId: user.id,
+      contestSlug,
+    });
+    if (!payment) {
+      return { ok: false, needsPayment: true, message: "We could not find a paid, unused fee for this contest. Please pay again." };
+    }
+    paymentRowId = payment.id;
+  }
+
   let participantId = "";
   let participantName = "";
 
@@ -92,7 +123,7 @@ export async function submitEntry(
     }
     const { data: child, error: childError } = await supabase
       .from("participants")
-      .select("id, full_name")
+      .select("id, full_name, city")
       .eq("id", existingId)
       .eq("parent_id", user.id)
       .maybeSingle();
@@ -102,6 +133,10 @@ export async function submitEntry(
     }
     participantId = child.id;
     participantName = child.full_name;
+    if (city && city !== child.city && isServiceRoleConfigured()) {
+      // Ownership was checked above with the parent's own session.
+      await createServiceClient().from("participants").update({ city }).eq("id", child.id).eq("parent_id", user.id);
+    }
   } else {
     const fullName = String(formData.get("fullName") ?? "").trim();
     const age = String(formData.get("age") ?? "");
@@ -126,6 +161,7 @@ export async function submitEntry(
         age: Number(age),
         gender,
         instagram_url: instagramUrl,
+        ...(city ? { city } : {}),
       })
       .select("id, full_name")
       .single();
@@ -137,19 +173,25 @@ export async function submitEntry(
     participantName = created.full_name;
   }
 
-  const { error } = await supabase.from("entries").insert({
+  const entryRow = {
     participant_name: participantName,
     email: parent.email,
     contest_slug: contestSlug,
     contest_title: contest.name,
     user_id: user.id,
     participant_id: participantId,
-  });
+  };
+  const { error } = paymentRowId
+    ? await createServiceClient().from("entries").insert({ ...entryRow, payment_id: paymentRowId })
+    : await supabase.from("entries").insert(entryRow);
 
   if (error) {
     if (needsSchema(error)) return { ok: false, message: schemaMessage };
     if (error.code === "23505") {
-      return { ok: false, message: "This child is already entered in this contest." };
+      if (error.message?.includes("payment")) {
+        return { ok: false, needsPayment: true, message: "That payment was already used. Please pay for this child." };
+      }
+      return { ok: false, participantId, message: "This child is already entered in this contest." };
     }
     if (error.code === "42501") {
       return { ok: false, message: "Choose an open contest before submitting." };
@@ -166,5 +208,6 @@ export async function submitEntry(
     ok: true,
     message: `${participantName} is entered. You can add another child to this contest.`,
     instruction,
+    participantId,
   };
 }

@@ -265,6 +265,14 @@ function ContestEditor({ contest, onClose }: { contest: Contest | null; onClose:
           </span>
         </label>
 
+        <label className="flex items-start gap-2 rounded-lg bg-surface px-3 py-3">
+          <input name="photoFrame" type="checkbox" defaultChecked={current?.photoFrame ?? false} className="mt-1" />
+          <span className="font-body-sm text-body-sm text-on-surface">
+            Photo frame entry. Participate Now opens the My Culture, My Pride page (/my-culture-my-pride), where parents
+            add their child, upload a photo and download the framed Instagram story. Turn this on for one open contest.
+          </span>
+        </label>
+
         {state?.error ? <p className="font-body-sm text-body-sm text-error">{state.error}</p> : null}
         {removeState?.error ? <p className="font-body-sm text-body-sm text-error">{removeState.error}</p> : null}
         <div className="flex flex-wrap gap-2 border-t border-surface-variant pt-4">

@@ -1,0 +1,797 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
+import { submitEntry } from "@/app/actions/entries";
+import { payEntryFee } from "@/lib/razorpay-checkout";
+import { ageError, cityError, genderError, instagramError } from "@/lib/validation";
+
+export type FrameChild = {
+  id: string;
+  fullName: string;
+  age: number;
+  gender: "boy" | "girl";
+  city: string;
+};
+
+type FrameContest = {
+  slug: string;
+  title: string;
+  feeAmount: number;
+  deadline: string;
+  participationMessage: string;
+};
+
+type Message = { text: string; kind: "" | "ok" | "err" };
+
+const W = 1080;
+const H = 1920;
+const BOX = { x: 120, y: 520, w: 840, h: 980, r: 44 };
+const C = { bg: "#FAF0E6", ink: "#1B2A5C", gold: "#B07A16", line: "#D9A441", red: "#8E1B1B", soft: "#4A5375" };
+
+function rupees(amount: number) {
+  return `₹${Number.isInteger(amount) ? amount : amount.toFixed(2)}`;
+}
+
+function fileName(name: string) {
+  const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return `rising-star-${slug || "entry"}.png`;
+}
+
+export function MyCultureFrame({
+  contest,
+  savedChildren,
+  registeredIds,
+  fonts,
+}: {
+  contest: FrameContest;
+  savedChildren: FrameChild[];
+  registeredIds: string[];
+  fonts: { title: string; body: string };
+}) {
+  const [children, setChildren] = useState(savedChildren);
+  const [registered, setRegistered] = useState(() => new Set(registeredIds));
+  const [mode, setMode] = useState<"saved" | "new">(savedChildren.length > 0 ? "saved" : "new");
+  const [pickedId, setPickedId] = useState(savedChildren[0]?.id ?? "");
+  const [name, setName] = useState("");
+  const [age, setAge] = useState("");
+  const [gender, setGender] = useState<"" | "boy" | "girl">("");
+  const [city, setCity] = useState(savedChildren[0]?.city ?? "");
+  const [instagram, setInstagram] = useState("");
+  const [errors, setErrors] = useState<Record<string, string | undefined>>({});
+  const [photo, setPhoto] = useState<HTMLImageElement | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [over, setOver] = useState(false);
+  const [busy, setBusy] = useState<"" | "paying" | "saving">("");
+  const [message, setMessage] = useState<Message>({ text: "", kind: "" });
+  const [finished, setFinished] = useState(false);
+  const [shareFile, setShareFile] = useState<File | null>(null);
+
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const logoRef = useRef<HTMLImageElement | null>(null);
+  const offset = useRef({ x: 0, y: 0 });
+  const drag = useRef<{ x: number; y: number } | null>(null);
+  const zoomRef = useRef(1);
+
+  const picked = mode === "saved" ? children.find((child) => child.id === pickedId) : undefined;
+  const frameName = (picked ? picked.fullName : name).trim();
+  const frameAge = picked ? String(picked.age) : age;
+  const alreadyIn = Boolean(picked && registered.has(picked.id));
+  const paid = contest.feeAmount > 0;
+
+  const draw = useCallback(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    const titleFont = fonts.title;
+    const bodyFont = fonts.body;
+
+    const rr = (x: number, y: number, w: number, h: number, r: number) => {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    };
+    const corner = (x: number, y: number, sx: number, sy: number) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(sx, sy);
+      ctx.strokeStyle = "rgba(176,122,22,.35)";
+      ctx.lineWidth = 3;
+      for (let i = 1; i <= 4; i++) {
+        ctx.beginPath();
+        ctx.arc(0, 0, i * 38, 0, Math.PI / 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+    const fit = (text: string, weight: number, size: number, max: number) => {
+      let s = size;
+      ctx.font = `${weight} ${s}px ${bodyFont}`;
+      while (ctx.measureText(text).width > max && s > 24) {
+        s -= 2;
+        ctx.font = `${weight} ${s}px ${bodyFont}`;
+      }
+      return s;
+    };
+
+    ctx.fillStyle = C.bg;
+    ctx.fillRect(0, 0, W, H);
+    corner(0, 0, 1, 1);
+    corner(W, 0, -1, 1);
+    corner(0, H - 30, 1, -1);
+    corner(W, H - 30, -1, -1);
+
+    const logo = logoRef.current;
+    if (logo?.complete && logo.naturalWidth) {
+      const lh = 190;
+      const lw = (logo.naturalWidth * lh) / logo.naturalHeight;
+      ctx.drawImage(logo, (W - lw) / 2, 60, lw, lh);
+    }
+
+    ctx.textBaseline = "alphabetic";
+    ctx.font = `italic 800 92px ${titleFont}`;
+    const a = "My Culture, ";
+    const b = "My Pride";
+    const wa = ctx.measureText(a).width;
+    const wb = ctx.measureText(b).width;
+    const sx = (W - wa - wb) / 2;
+    ctx.textAlign = "left";
+    ctx.fillStyle = C.ink;
+    ctx.fillText(a, sx, 370);
+    ctx.fillStyle = C.gold;
+    ctx.fillText(b, sx + wa, 370);
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = C.soft;
+    ctx.font = `600 34px ${bodyFont}`;
+    ctx.fillText("TRADITIONAL DRESS COMPETITION", W / 2, 440);
+
+    ctx.save();
+    rr(BOX.x - 14, BOX.y - 14, BOX.w + 28, BOX.h + 28, BOX.r + 12);
+    ctx.fillStyle = C.line;
+    ctx.fill();
+    rr(BOX.x - 6, BOX.y - 6, BOX.w + 12, BOX.h + 12, BOX.r + 4);
+    ctx.fillStyle = "#fff";
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    rr(BOX.x, BOX.y, BOX.w, BOX.h, BOX.r);
+    ctx.clip();
+    if (photo) {
+      const s = Math.max(BOX.w / photo.width, BOX.h / photo.height) * zoomRef.current;
+      const dw = photo.width * s;
+      const dh = photo.height * s;
+      const maxX = (dw - BOX.w) / 2;
+      const maxY = (dh - BOX.h) / 2;
+      offset.current.x = Math.max(-maxX, Math.min(maxX, offset.current.x));
+      offset.current.y = Math.max(-maxY, Math.min(maxY, offset.current.y));
+      ctx.drawImage(
+        photo,
+        BOX.x + (BOX.w - dw) / 2 + offset.current.x,
+        BOX.y + (BOX.h - dh) / 2 + offset.current.y,
+        dw,
+        dh,
+      );
+    } else {
+      ctx.fillStyle = "#F3E6D2";
+      ctx.fillRect(BOX.x, BOX.y, BOX.w, BOX.h);
+      ctx.fillStyle = C.soft;
+      ctx.font = `500 40px ${bodyFont}`;
+      ctx.fillText("Yahan aapke bachche", W / 2, BOX.y + BOX.h / 2 - 10);
+      ctx.fillText("ki photo aayegi", W / 2, BOX.y + BOX.h / 2 + 46);
+    }
+    ctx.restore();
+
+    const label = (frameName || "Your Child").slice(0, 24);
+    const ns = fit(label, 700, 60, 700);
+    const nw = Math.min(860, ctx.measureText(label).width + 120);
+    rr((W - nw) / 2, BOX.y + BOX.h - 44, nw, 104, 52);
+    ctx.fillStyle = C.red;
+    ctx.fill();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = C.line;
+    ctx.stroke();
+    ctx.fillStyle = "#fff";
+    ctx.font = `700 ${ns}px ${bodyFont}`;
+    ctx.fillText(label, W / 2, BOX.y + BOX.h + 8 + ns * 0.35);
+
+    const ageNumber = parseInt(frameAge, 10);
+    const ageText = Number.isFinite(ageNumber) && frameAge !== "" ? `${ageNumber} ${ageNumber === 1 ? "Year" : "Years"}` : "";
+    const meta = [ageText, city.trim().slice(0, 18)].filter(Boolean).join("  ·  ");
+    if (meta) {
+      ctx.fillStyle = C.ink;
+      ctx.font = `600 40px ${bodyFont}`;
+      ctx.fillText(meta, W / 2, 1640);
+    }
+    ctx.fillStyle = C.soft;
+    ctx.font = `500 34px ${bodyFont}`;
+    ctx.fillText("Proud participant of Rising Star Talent Club", W / 2, 1715);
+    ctx.fillStyle = C.ink;
+    ctx.font = `700 46px ${bodyFont}`;
+    ctx.fillText("@risingstartalentclub", W / 2, 1790);
+    ctx.fillStyle = C.gold;
+    ctx.font = `600 32px ${bodyFont}`;
+    ctx.fillText("www.risingstartalentclub.com", W / 2, 1845);
+    ["#F08A24", "#FFFFFF", "#138A36"].forEach((color, i) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, H - 30 + i * 10, W, 10);
+    });
+  }, [city, fonts.body, fonts.title, frameAge, frameName, photo]);
+
+  const drawRef = useRef(draw);
+
+  // Redraw whenever anything on the frame changes.
+  useEffect(() => {
+    drawRef.current = draw;
+    draw();
+  }, [draw]);
+
+  // Logo and web fonts arrive after the first paint; redraw when they do.
+  useEffect(() => {
+    const logo = new Image();
+    logo.onload = () => drawRef.current();
+    logo.src = "/my-culture/logo.png";
+    logoRef.current = logo;
+    if (document.fonts?.load) {
+      Promise.all([
+        document.fonts.load(`italic 800 92px ${fonts.title}`),
+        document.fonts.load(`700 46px ${fonts.body}`),
+        document.fonts.load(`600 34px ${fonts.body}`),
+        document.fonts.load(`500 34px ${fonts.body}`),
+      ])
+        .then(() => drawRef.current())
+        .catch(() => {});
+    }
+  }, [fonts.body, fonts.title]);
+
+  // Mouse wheel zoom needs a non-passive listener to stop the page scrolling.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!photo) return;
+      event.preventDefault();
+      const next = Math.max(1, Math.min(3, zoomRef.current - event.deltaY * 0.0015));
+      zoomRef.current = next;
+      setZoom(next);
+      draw();
+    };
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    return () => canvas.removeEventListener("wheel", onWheel);
+  }, [draw, photo]);
+
+  function say(text: string, kind: Message["kind"] = "") {
+    setMessage({ text, kind });
+  }
+
+  function loadPhoto(file: File | undefined) {
+    if (!file || !file.type.startsWith("image/")) {
+      say("Please choose a photo (JPG or PNG).", "err");
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      offset.current = { x: 0, y: 0 };
+      zoomRef.current = 1;
+      setZoom(1);
+      setPhoto(img);
+      setShareFile(null);
+      say("");
+    };
+    img.onerror = () => say("Ye photo open nahi hui. Doosri photo try karo.", "err");
+    img.src = url;
+  }
+
+  function onDrop(event: DragEvent<HTMLLabelElement>) {
+    event.preventDefault();
+    setOver(false);
+    loadPhoto(event.dataTransfer.files[0]);
+  }
+
+  function pickChild(child: FrameChild) {
+    setPickedId(child.id);
+    setCity(child.city);
+    setErrors({});
+    setFinished(false);
+    say("");
+  }
+
+  function validate() {
+    const next: Record<string, string | undefined> =
+      mode === "new"
+        ? {
+            name: name.trim().length < 2 ? "Enter your child's full name." : undefined,
+            age: ageError(age) ?? undefined,
+            gender: genderError(gender) ?? undefined,
+            city: cityError(city, true) ?? undefined,
+            instagram: instagramError(instagram, true) ?? undefined,
+          }
+        : {
+            child: picked ? undefined : "Choose a child.",
+            city: cityError(city, true) ?? undefined,
+          };
+    setErrors(next);
+    return !Object.values(next).some(Boolean);
+  }
+
+  async function downloadPng(childName: string) {
+    draw();
+    const canvas = canvasRef.current;
+    if (!canvas) return false;
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (!blob) {
+      say("Download nahi ho paya, dobara try karo.", "err");
+      return false;
+    }
+    const name = fileName(childName);
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+    const file = new File([blob], name, { type: "image/png" });
+    if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
+      setShareFile(file);
+    }
+    return true;
+  }
+
+  async function onDownload() {
+    if (!photo) {
+      say("Pehle photo upload karo.", "err");
+      return;
+    }
+    if (!validate()) {
+      say("Upar ki details check karo.", "err");
+      return;
+    }
+
+    if (alreadyIn && picked) {
+      if (await downloadPng(picked.fullName)) say("Photo saved ✓ Ab Insta story par share karo!", "ok");
+      return;
+    }
+
+    let orderId = "";
+    if (paid) {
+      setBusy("paying");
+      say("");
+      const result = await payEntryFee({
+        contestSlug: contest.slug,
+        participantId: picked?.id,
+        description: `${contest.title} entry fee`,
+      });
+      if (result.status !== "paid") {
+        setBusy("");
+        say(
+          result.status === "cancelled" ? "Payment cancel ho gaya. Entry abhi complete nahi hui." : result.message,
+          "err",
+        );
+        return;
+      }
+      orderId = result.orderId;
+    }
+
+    setBusy("saving");
+    const form = new FormData();
+    form.set("contestSlug", contest.slug);
+    form.set("city", city.trim());
+    if (orderId) form.set("paymentOrderId", orderId);
+    if (picked) {
+      form.set("participantId", picked.id);
+    } else {
+      form.set("fullName", name.trim());
+      form.set("age", age.trim());
+      form.set("gender", gender);
+      form.set("instagramUrl", instagram.trim());
+    }
+
+    let result: Awaited<ReturnType<typeof submitEntry>>;
+    try {
+      result = await submitEntry(null, form);
+    } catch {
+      setBusy("");
+      say("Entry save nahi hui. Internet check karke dobara try karo.", "err");
+      return;
+    }
+    setBusy("");
+
+    const savedId = result?.participantId;
+    const duplicate = !result?.ok && Boolean(savedId);
+    if (!result?.ok && !duplicate) {
+      say(result?.message ?? "Entry save nahi hui. Dobara try karo.", "err");
+      return;
+    }
+
+    const childName = picked?.fullName ?? name.trim();
+    if (savedId) {
+      setRegistered((current) => new Set(current).add(savedId));
+      if (!picked) {
+        const child: FrameChild = {
+          id: savedId,
+          fullName: name.trim(),
+          age: Number(age),
+          gender: gender === "girl" ? "girl" : "boy",
+          city: city.trim(),
+        };
+        setChildren((current) => [...current, child]);
+        setPickedId(savedId);
+        setMode("saved");
+      } else {
+        setChildren((current) =>
+          current.map((child) => (child.id === savedId ? { ...child, city: city.trim() } : child)),
+        );
+      }
+    }
+    setFinished(true);
+    if (await downloadPng(childName)) {
+      say(
+        duplicate
+          ? "Ye bachcha pehle se registered hai. Photo saved ✓"
+          : `${childName} registered ✓ Photo saved — ab Insta story par share karo!`,
+        "ok",
+      );
+    }
+  }
+
+  async function onShare() {
+    if (!shareFile) return;
+    try {
+      await navigator.share({ files: [shareFile], title: "My Culture, My Pride" });
+    } catch {
+      // The parent closed the share sheet.
+    }
+  }
+
+  function startAgain() {
+    setPhoto(null);
+    if (fileRef.current) fileRef.current.value = "";
+    offset.current = { x: 0, y: 0 };
+    zoomRef.current = 1;
+    setZoom(1);
+    setName("");
+    setAge("");
+    setGender("");
+    setInstagram("");
+    setCity(children[0]?.city ?? "");
+    setPickedId(children[0]?.id ?? "");
+    setMode(children.length > 0 ? "saved" : "new");
+    setErrors({});
+    setFinished(false);
+    setShareFile(null);
+    say("");
+  }
+
+  const buttonLabel =
+    busy === "paying"
+      ? "Opening payment..."
+      : busy === "saving"
+        ? "Saving entry..."
+        : alreadyIn
+          ? "Download framed photo"
+          : paid
+            ? `Pay ${rupees(contest.feeAmount)} & download`
+            : "Register & download";
+
+  return (
+    <div className="mx-auto grid max-w-[1180px] grid-cols-1 gap-5 px-4 pt-4 pb-12 sm:px-[max(4vw,16px)] min-[860px]:grid-cols-[minmax(0,420px)_minmax(0,1fr)] min-[860px]:gap-x-7 min-[860px]:gap-y-0">
+      {/* Steps 1 and 2 */}
+      <section
+        className="rs-panel min-[860px]:col-start-1 min-[860px]:row-start-1 min-[860px]:rounded-b-none min-[860px]:border-b-0 min-[860px]:pb-2"
+        aria-label="Child details and photo"
+      >
+        <div>
+          <h2 className="rs-step-title">
+            <span className="rs-num">1</span>Child details
+          </h2>
+
+          {mode === "saved" && children.length > 0 ? (
+            <>
+              <fieldset className="flex flex-col gap-2">
+                <legend className="rs-label !mt-0">Choose your child</legend>
+                {children.map((child) => {
+                  const selected = child.id === pickedId;
+                  return (
+                    <label key={child.id} className="rs-choice !justify-between text-left" data-selected={selected}>
+                      <input
+                        type="radio"
+                        name="frame-child"
+                        value={child.id}
+                        checked={selected}
+                        onChange={() => pickChild(child)}
+                        className="sr-only"
+                      />
+                      <span>{child.fullName}</span>
+                      <span className="text-sm font-medium opacity-80">
+                        {registered.has(child.id) ? "Registered ✓" : `Age ${child.age}`}
+                      </span>
+                    </label>
+                  );
+                })}
+              </fieldset>
+              {errors.child ? <p className="rs-error">{errors.child}</p> : null}
+              <label className="rs-label" htmlFor="mc-city">
+                City
+              </label>
+              <input
+                id="mc-city"
+                type="text"
+                className="rs-input"
+                maxLength={60}
+                placeholder="Surat"
+                autoComplete="address-level2"
+                value={city}
+                aria-invalid={errors.city ? true : undefined}
+                onChange={(event) => setCity(event.target.value)}
+              />
+              {errors.city ? <p className="rs-error">{errors.city}</p> : null}
+              <button
+                type="button"
+                className="rs-btn rs-btn-ghost mt-3"
+                onClick={() => {
+                  setMode("new");
+                  setCity("");
+                  setErrors({});
+                  setFinished(false);
+                  say("");
+                }}
+              >
+                Add a new child
+              </button>
+            </>
+          ) : (
+            <>
+              <label className="rs-label" htmlFor="mc-name">
+                Child&apos;s name
+              </label>
+              <input
+                id="mc-name"
+                type="text"
+                className="rs-input"
+                maxLength={120}
+                placeholder="e.g. Aarav"
+                autoComplete="off"
+                value={name}
+                aria-invalid={errors.name ? true : undefined}
+                onChange={(event) => setName(event.target.value)}
+              />
+              {errors.name ? <p className="rs-error">{errors.name}</p> : null}
+              <div className="rs-row">
+                <div>
+                  <label className="rs-label" htmlFor="mc-age">
+                    Age
+                  </label>
+                  <input
+                    id="mc-age"
+                    type="number"
+                    className="rs-input"
+                    min={0}
+                    max={21}
+                    inputMode="numeric"
+                    placeholder="6"
+                    value={age}
+                    aria-invalid={errors.age ? true : undefined}
+                    onChange={(event) => setAge(event.target.value)}
+                  />
+                  {errors.age ? <p className="rs-error">{errors.age}</p> : null}
+                </div>
+                <div>
+                  <label className="rs-label" htmlFor="mc-city">
+                    City
+                  </label>
+                  <input
+                    id="mc-city"
+                    type="text"
+                    className="rs-input"
+                    maxLength={60}
+                    placeholder="Surat"
+                    autoComplete="address-level2"
+                    value={city}
+                    aria-invalid={errors.city ? true : undefined}
+                    onChange={(event) => setCity(event.target.value)}
+                  />
+                  {errors.city ? <p className="rs-error">{errors.city}</p> : null}
+                </div>
+              </div>
+              <fieldset>
+                <legend className="rs-label">Boy or girl</legend>
+                <div className="rs-row">
+                  {(["boy", "girl"] as const).map((value) => (
+                    <label key={value} className="rs-choice" data-selected={gender === value}>
+                      <input
+                        type="radio"
+                        name="mc-gender"
+                        value={value}
+                        checked={gender === value}
+                        onChange={() => setGender(value)}
+                        className="sr-only"
+                      />
+                      {value === "boy" ? "Boy" : "Girl"}
+                    </label>
+                  ))}
+                </div>
+                {errors.gender ? <p className="rs-error">{errors.gender}</p> : null}
+              </fieldset>
+              <label className="rs-label" htmlFor="mc-instagram">
+                Instagram profile link
+              </label>
+              <input
+                id="mc-instagram"
+                type="url"
+                className="rs-input"
+                maxLength={300}
+                placeholder="https://instagram.com/name"
+                autoComplete="url"
+                value={instagram}
+                aria-invalid={errors.instagram ? true : undefined}
+                onChange={(event) => setInstagram(event.target.value)}
+              />
+              {errors.instagram ? <p className="rs-error">{errors.instagram}</p> : null}
+              {children.length > 0 ? (
+                <button
+                  type="button"
+                  className="rs-btn rs-btn-ghost mt-3"
+                  onClick={() => {
+                    setMode("saved");
+                    const first = children.find((child) => child.id === pickedId) ?? children[0];
+                    if (first) pickChild(first);
+                  }}
+                >
+                  Choose a saved child
+                </button>
+              ) : null}
+            </>
+          )}
+        </div>
+
+        <div>
+          <h2 className="rs-step-title">
+            <span className="rs-num">2</span>Upload photo
+          </h2>
+          <label
+            className="rs-drop"
+            data-over={over}
+            htmlFor="mc-file"
+            onDragEnter={(event) => {
+              event.preventDefault();
+              setOver(true);
+            }}
+            onDragOver={(event) => {
+              event.preventDefault();
+              setOver(true);
+            }}
+            onDragLeave={() => setOver(false)}
+            onDrop={onDrop}
+          >
+            <svg aria-hidden="true" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#B07A16" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 16V4" />
+              <path d="M7 9l5-5 5 5" />
+              <path d="M4 20h16" />
+            </svg>
+            <span>{photo ? "Photo added ✓ Tap to change" : "Tap to choose your child's photo"}</span>
+            <small className="font-normal text-[color:var(--rs-soft)]">
+              Traditional dress photo · JPG or PNG · purani photo bhi chalegi
+            </small>
+            <input
+              ref={fileRef}
+              id="mc-file"
+              type="file"
+              accept="image/*"
+              onChange={(event) => loadPhoto(event.target.files?.[0])}
+            />
+          </label>
+          <div className="mt-2 flex items-center gap-3 text-sm text-[color:var(--rs-soft)]">
+            <span>Zoom</span>
+            <input
+              type="range"
+              min={1}
+              max={3}
+              step={0.01}
+              value={zoom}
+              disabled={!photo}
+              aria-label="Zoom photo"
+              className="h-11 flex-1 accent-[color:var(--rs-gold)]"
+              onChange={(event) => {
+                const next = parseFloat(event.target.value);
+                zoomRef.current = next;
+                setZoom(next);
+                draw();
+              }}
+            />
+          </div>
+          <p className="rs-hint">Photo ko preview par drag karke set karo.</p>
+        </div>
+      </section>
+
+      {/* Live preview */}
+      <section
+        className="flex flex-col items-center gap-2.5 min-[860px]:sticky min-[860px]:top-20 min-[860px]:col-start-2 min-[860px]:row-span-2 min-[860px]:row-start-1 min-[860px]:self-start"
+        aria-label="Preview"
+      >
+        <canvas
+          ref={canvasRef}
+          width={W}
+          height={H}
+          role="img"
+          aria-label="Framed photo preview"
+          className={`aspect-[9/16] h-auto w-[min(100%,440px,calc(72dvh*9/16))] touch-none rounded-[18px] bg-[color:var(--rs-cream)] shadow-[0_18px_40px_-18px_rgba(27,42,92,.45)] ${
+            photo ? "cursor-grab active:cursor-grabbing" : ""
+          }`}
+          onPointerDown={(event) => {
+            if (!photo) return;
+            drag.current = { x: event.clientX, y: event.clientY };
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            if (!drag.current) return;
+            const k = W / event.currentTarget.getBoundingClientRect().width;
+            offset.current.x += (event.clientX - drag.current.x) * k;
+            offset.current.y += (event.clientY - drag.current.y) * k;
+            drag.current = { x: event.clientX, y: event.clientY };
+            draw();
+          }}
+          onPointerUp={() => {
+            drag.current = null;
+          }}
+          onPointerCancel={() => {
+            drag.current = null;
+          }}
+        />
+        <p className="m-0 text-center text-[13px] text-[color:var(--rs-soft)]">Instagram story size (1080 × 1920)</p>
+      </section>
+
+      {/* Step 3 */}
+      <section
+        className="rs-panel min-[860px]:col-start-1 min-[860px]:row-start-2 min-[860px]:rounded-t-none min-[860px]:border-t-0 min-[860px]:pt-2"
+        aria-label="Register and download"
+      >
+        <div>
+          <h2 className="rs-step-title">
+            <span className="rs-num">3</span>
+            {alreadyIn ? "Download" : paid ? "Pay & download" : "Register & download"}
+          </h2>
+          {paid && !alreadyIn ? (
+            <p className="rs-hint !mt-0 mb-3">
+              Entry fee {rupees(contest.feeAmount)} per child · UPI, cards, net banking via Razorpay.
+            </p>
+          ) : null}
+          <button className="rs-btn" type="button" disabled={!photo || busy !== ""} onClick={onDownload}>
+            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 3v12" />
+              <path d="M7 10l5 5 5-5" />
+              <path d="M5 21h14" />
+            </svg>
+            {buttonLabel}
+          </button>
+          <p className={message.kind === "ok" ? "rs-success min-h-5" : message.kind === "err" ? "rs-error min-h-5" : "rs-hint min-h-5"} role="status">
+            {message.text}
+          </p>
+          {shareFile ? (
+            <button className="rs-btn rs-btn-ghost mt-1 mb-3" type="button" onClick={onShare}>
+              Share to Instagram story
+            </button>
+          ) : null}
+          <button className="rs-btn rs-btn-ghost" type="button" onClick={startAgain} disabled={busy !== ""}>
+            Start again
+          </button>
+        </div>
+
+        <div className="rs-note">
+          <b>Next:</b> photo ko Instagram story par daalo, <b>@risingstartalentclub</b> ko tag karo aur follow karo.
+          Tabhi entry complete hogi.
+          {finished && contest.participationMessage ? (
+            <p className="mt-2 whitespace-pre-wrap">{contest.participationMessage}</p>
+          ) : null}
+          {contest.deadline ? <p className="mt-2">Last date: <b>{contest.deadline}</b></p> : null}
+        </div>
+      </section>
+    </div>
+  );
+}

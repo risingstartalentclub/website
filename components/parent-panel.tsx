@@ -9,7 +9,7 @@ import { OpenEntryForm } from "@/components/open-entry-form";
 import type { SavedChild } from "@/components/participate-modal";
 import { getContests } from "@/lib/get-contests";
 import { getSiteImages } from "@/lib/get-site-images";
-import { parentEntryPath, parentPanelPath } from "@/lib/parent-panel";
+import { myCulturePath, parentEntryPath, parentPanelPath } from "@/lib/parent-panel";
 import { applyContestImages } from "@/lib/site-images";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -58,6 +58,7 @@ function savedChildrenFromRows(rows: unknown): SavedChild[] {
         age: record.age,
         gender: record.gender,
         instagramUrl: record.instagram_url,
+        city: typeof record.city === "string" ? record.city : undefined,
       },
     ];
   });
@@ -153,7 +154,7 @@ export async function ParentPanel({
       .order("created_at", { ascending: false }),
     supabase
       .from("participants")
-      .select("id, full_name, age, gender, instagram_url")
+      .select("id, full_name, age, gender, instagram_url, city")
       .eq("parent_id", viewer.id)
       .order("created_at", { ascending: true }),
     supabase.from("contests").select("slug, results_announced"),
@@ -193,11 +194,25 @@ export async function ParentPanel({
     redirect("/login");
   }
 
-  const children = childResult.error ? [] : savedChildrenFromRows(childResult.data);
+  let childRows: unknown = childResult.data;
+  if (childResult.error?.code === "42703") {
+    // supabase/9-payments-and-city.sql has not been run yet: load children without city.
+    const legacy = await supabase
+      .from("participants")
+      .select("id, full_name, age, gender, instagram_url")
+      .eq("parent_id", viewer.id)
+      .order("created_at", { ascending: true });
+    childRows = legacy.error ? [] : legacy.data;
+  } else if (childResult.error) {
+    childRows = [];
+  }
+  const children = savedChildrenFromRows(childRows);
   const announced = announcedResult.error ? new Set<string>() : announcedSlugs(announcedResult.data);
   const live = applyContestImages(contests, images).filter((contest) => contest.status !== "closed");
   const openSlugs = new Set(live.map((contest) => contest.slug));
   const opening = requestedSlug ? live.find((contest) => contest.slug === requestedSlug) : undefined;
+  if (opening?.photoFrame) redirect(myCulturePath);
+  const photoFrameSlugs = new Set(live.filter((contest) => contest.photoFrame).map((contest) => contest.slug));
   const participated = new Map<string, PanelEntry[]>();
   for (const entry of entries) {
     const group = participated.get(entry.contestSlug) ?? [];
@@ -256,7 +271,7 @@ export async function ParentPanel({
                         <h3 className="font-headline-sm text-headline-sm text-primary">{group[0]?.contestTitle}</h3>
                         {openSlugs.has(slug) ? (
                           <Link
-                            href={parentEntryPath(slug)}
+                            href={photoFrameSlugs.has(slug) ? myCulturePath : parentEntryPath(slug)}
                             className="font-label-md text-label-md w-fit rounded-lg bg-primary-container px-4 py-2 font-bold text-on-primary"
                           >
                             Add another child
@@ -318,6 +333,7 @@ export async function ParentPanel({
             categoryLabel: opening.categoryLabel,
             reward: opening.reward,
             fee: opening.fee,
+            feeAmount: Math.max(0, Number(opening.entryFee ?? 0) || 0),
             deadline: opening.deadline,
             participationMessage: opening.participationMessage,
           }}

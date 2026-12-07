@@ -54,6 +54,7 @@ function cardFromForm(formData: FormData) {
   const resultDate = dateValue(formData, "resultDate");
   const registrationStatus = text(formData, "registrationStatus", 20) === "closed" ? "closed" : "open";
   const isHero = formData.get("isHero") === "on";
+  const photoFrame = formData.get("photoFrame") === "on";
   const participationMessage = text(formData, "participationMessage", 800);
 
   if (name.length < 2) return { error: "Enter the contest name." };
@@ -85,13 +86,14 @@ function cardFromForm(formData: FormData) {
       registration_status: registrationStatus,
       is_hero: isHero,
       participation_message: participationMessage,
+      photo_frame: photoFrame,
     },
   };
 }
 
 function failed(error: { code?: string; message?: string }) {
   if (error.code === "42703") {
-    return "Run supabase/8-participation-message.sql in the Supabase SQL editor, then save the contest again.";
+    return "Run supabase/8-participation-message.sql and supabase/9-payments-and-city.sql in the Supabase SQL editor, then save the contest again.";
   }
   if (error.code === "42P01" || error.message?.includes("contests")) {
     return setupMessage;

@@ -6,11 +6,10 @@ import { signIn, signInAdmin, signUp, type AuthState } from "@/app/actions/auth"
 import { Icon } from "@/components/icon";
 import { emailError, mobileError, passwordError } from "@/lib/validation";
 
-export const fieldClass =
-  "font-body-md text-body-md w-full rounded-lg bg-surface px-3 py-2 text-on-surface shadow-sm outline-none placeholder:text-[14px] placeholder:leading-5 focus:bg-surface-container-lowest";
+// Both variants now use the shared Rising Star form input (see app/globals.css).
+export const fieldClass = "rs-input";
 
-export const playfulFieldClass =
-  "font-body-md text-body-md w-full rounded-2xl border-2 border-secondary-fixed bg-surface-container-low px-4 py-3 text-on-surface outline-none placeholder:text-[14px] placeholder:leading-5 focus:border-secondary focus:bg-surface-container-lowest";
+export const playfulFieldClass = "rs-input";
 
 export function PasswordEye({ hidden }: { hidden: boolean }) {
   return (
@@ -108,16 +107,16 @@ export function AuthForm({
   }
 
   return (
-    <form action={formAction} className="flex flex-col gap-space-md" noValidate onSubmit={onSubmit}>
-      <h2 id={titleId} className={`font-headline-md text-headline-md text-primary ${headingClassName}`}>
+    <form action={formAction} className="flex flex-col gap-3" noValidate onSubmit={onSubmit}>
+      <h2 id={titleId} className={`font-headline-md text-headline-md text-[color:var(--rs-ink)] ${headingClassName}`}>
         {heading ?? (isSignup ? "Register" : "Log In")}
       </h2>
-      {note ? <p className="-mt-2 font-body-md text-body-md text-on-surface-variant">{note}</p> : null}
+      {note ? <p className="-mt-1 font-body-md text-body-md text-[color:var(--rs-soft)]">{note}</p> : null}
       {nextPath ? <input type="hidden" name="next" value={nextPath} /> : null}
       {isSignup ? (
         <>
-          <label className="flex flex-col gap-1">
-            <span className="font-label-sm text-label-sm text-primary">Parent or guardian name</span>
+          <label className="block">
+            <span className="rs-label">Parent or guardian name</span>
             <input
               name="guardianName"
               required
@@ -130,11 +129,11 @@ export function AuthForm({
               aria-invalid={fieldErrors.guardianName ? true : undefined}
             />
             {fieldErrors.guardianName ? (
-              <span className="font-body-sm text-body-sm text-error">{fieldErrors.guardianName}</span>
+              <span className="rs-error block">{fieldErrors.guardianName}</span>
             ) : null}
           </label>
-          <label className="flex flex-col gap-1">
-            <span className="font-label-sm text-label-sm text-primary">Mobile number</span>
+          <label className="block">
+            <span className="rs-label">Mobile number</span>
             <input
               name="mobile"
               required
@@ -160,13 +159,13 @@ export function AuthForm({
               aria-invalid={fieldErrors.mobile ? true : undefined}
             />
             {fieldErrors.mobile ? (
-              <span className="font-body-sm text-body-sm text-error">{fieldErrors.mobile}</span>
+              <span className="rs-error block">{fieldErrors.mobile}</span>
             ) : null}
           </label>
         </>
       ) : null}
-      <label className="flex flex-col gap-1">
-        <span className="font-label-sm text-label-sm text-primary">Email address</span>
+      <label className="block">
+        <span className="rs-label">Email address</span>
         <input
           name="email"
           required
@@ -178,18 +177,18 @@ export function AuthForm({
           aria-invalid={fieldErrors.email ? true : undefined}
         />
         {fieldErrors.email ? (
-          <span className="font-body-sm text-body-sm text-error">{fieldErrors.email}</span>
+          <span className="rs-error block">{fieldErrors.email}</span>
         ) : null}
       </label>
-      <div className="flex flex-col gap-1">
+      <div>
         <span className="flex items-center justify-between gap-3">
-          <label htmlFor={passwordId} className="font-label-sm text-label-sm text-primary">
+          <label htmlFor={passwordId} className="rs-label">
             Password
           </label>
           {isSignup || adminGate ? null : (
             <Link
               href="/forgot-password"
-              className="font-label-sm text-label-sm font-semibold text-secondary"
+              className="text-sm font-semibold text-[color:var(--rs-gold)] underline-offset-4 hover:underline"
             >
               Forgot password?
             </Link>
@@ -211,7 +210,7 @@ export function AuthForm({
           />
           <button
             type="button"
-            className="absolute top-1/2 right-1.5 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-on-surface-variant"
+            className="absolute top-1/2 right-1.5 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-[color:var(--rs-soft)]"
             aria-label={showPassword ? "Hide password" : "Show password"}
             aria-pressed={showPassword}
             onClick={() => setShowPassword((visible) => !visible)}
@@ -220,58 +219,56 @@ export function AuthForm({
           </button>
         </span>
         {isSignup ? (
-          <span id="password-rules" className="font-body-sm text-body-sm text-on-surface-variant">
+          <span id="password-rules" className="rs-hint block">
             At least 8 characters, with one letter and one number.
           </span>
         ) : null}
         {fieldErrors.password ? (
-          <span className="font-body-sm text-body-sm text-error">{fieldErrors.password}</span>
+          <span className="rs-error block">{fieldErrors.password}</span>
         ) : null}
       </div>
-      {state?.error ? <p className="font-body-sm text-body-sm text-error">{state.error}</p> : null}
+      {state?.error ? <p className="rs-error">{state.error}</p> : null}
       {state?.message ? (
-        <p className="font-body-sm text-body-sm rounded-lg bg-surface-container-low p-space-sm text-primary">
+        <p className="rs-note">
           {state.message}
         </p>
       ) : null}
       <button
         type="submit"
         disabled={pending}
-        className={`font-label-lg text-label-lg font-bold text-on-primary shadow-md transition-colors hover:bg-secondary disabled:opacity-70 ${
-          playful ? "rounded-2xl bg-primary-container py-3.5" : "rounded-lg bg-primary-container py-3"
-        }`}
+        className="rs-btn mt-2"
       >
         {pending ? "Please wait..." : submitLabel ?? (isSignup ? "Create Free Account" : "Log In")}
       </button>
       {allowSignup ? (
         isSignup ? (
-          <p className="font-body-sm text-body-sm text-on-surface-variant">
+          <p className="text-center text-sm text-[color:var(--rs-soft)]">
             Already have an account?{" "}
             {onSwitch ? (
-              <button type="button" onClick={onSwitch} className="font-semibold text-secondary">
+              <button type="button" onClick={onSwitch} className="font-semibold text-[color:var(--rs-gold)] underline-offset-4 hover:underline">
                 Log In
               </button>
             ) : (
               <Link
                 href={nextPath ? `/login?next=${encodeURIComponent(nextPath)}` : "/login"}
-                className="font-semibold text-secondary"
+                className="font-semibold text-[color:var(--rs-gold)] underline-offset-4 hover:underline"
               >
                 Log In
               </Link>
             )}
           </p>
         ) : (
-          <p className="font-body-lg text-body-lg rounded-2xl bg-tertiary-fixed/70 px-4 py-3 text-center text-on-tertiary-fixed">
-            <Icon name="stars" filled className="mr-1 inline-block align-[-3px] text-[20px] text-tertiary-container" />
+          <p className="rs-note text-center text-base">
+            <Icon name="stars" filled className="mr-1 inline-block align-[-3px] text-[20px] text-[color:var(--rs-gold)]" />
             New parent?{" "}
             {onSwitch ? (
-              <button type="button" onClick={onSwitch} className="font-bold text-primary underline decoration-2 underline-offset-4">
+              <button type="button" onClick={onSwitch} className="font-bold text-[color:var(--rs-ink)] underline decoration-[color:var(--rs-gold)] decoration-2 underline-offset-4">
                 Register here
               </button>
             ) : (
               <Link
                 href={nextPath ? `/signup?next=${encodeURIComponent(nextPath)}` : "/signup"}
-                className="font-bold text-primary underline decoration-2 underline-offset-4"
+                className="font-bold text-[color:var(--rs-ink)] underline decoration-[color:var(--rs-gold)] decoration-2 underline-offset-4"
               >
                 Register here
               </Link>

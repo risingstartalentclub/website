@@ -105,3 +105,11 @@ export function passwordError(value: string, mode: "login" | "signup") {
   }
   return null;
 }
+
+export function cityError(value: string, required = false) {
+  const city = value.trim().replace(/\s+/g, " ");
+  if (!city) return required ? "Enter the city." : null;
+  if (city.length < 2 || city.length > 60) return "Enter a city name of 2 to 60 letters.";
+  if (unsafeText(city) || !/^[\p{L}][\p{L}\s.'-]*$/u.test(city)) return "Use letters in the city name.";
+  return null;
+}

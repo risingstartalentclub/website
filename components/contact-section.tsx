@@ -4,8 +4,7 @@ import { useActionState, useState, type FormEvent } from "react";
 import { sendMessage, type ContactState } from "@/app/actions/contact";
 import { contactMessageError, contactNameError, emailError } from "@/lib/validation";
 
-const fieldClass =
-  "font-body-md text-body-md w-full rounded-lg bg-surface px-3 py-2 text-on-surface shadow-sm outline-none focus:bg-surface-container-lowest";
+const fieldClass = "rs-input";
 
 export function ContactSection() {
   const [state, formAction, pending] = useActionState<ContactState, FormData>(sendMessage, null);
@@ -41,13 +40,13 @@ export function ContactSection() {
             standards.
           </p>
         </div>
-        <div className="rounded-xl bg-surface-container-lowest p-space-lg shadow-md lg:col-span-7">
+        <div className="rs-panel sm:p-8 lg:col-span-7">
           {state?.ok ? (
-            <p className="font-body-md text-body-md text-primary">{state.message}</p>
+            <p className="rs-success text-base">{state.message}</p>
           ) : (
-            <form action={formAction} className="flex flex-col gap-space-md" noValidate onSubmit={onSubmit}>
-              <label className="flex flex-col gap-1">
-                <span className="font-label-sm text-label-sm text-primary">Name</span>
+            <form action={formAction} className="flex flex-col gap-3" noValidate onSubmit={onSubmit}>
+              <label className="block">
+                <span className="rs-label">Name</span>
                 <input
                   name="name"
                   required
@@ -57,10 +56,10 @@ export function ContactSection() {
                   className={fieldClass}
                   aria-invalid={fieldErrors.name ? true : undefined}
                 />
-                {fieldErrors.name ? <span className="font-body-sm text-body-sm text-error">{fieldErrors.name}</span> : null}
+                {fieldErrors.name ? <span className="rs-error block">{fieldErrors.name}</span> : null}
               </label>
-              <label className="flex flex-col gap-1">
-                <span className="font-label-sm text-label-sm text-primary">Email address</span>
+              <label className="block">
+                <span className="rs-label">Email address</span>
                 <input
                   name="email"
                   required
@@ -71,11 +70,11 @@ export function ContactSection() {
                   aria-invalid={fieldErrors.email ? true : undefined}
                 />
                 {fieldErrors.email ? (
-                  <span className="font-body-sm text-body-sm text-error">{fieldErrors.email}</span>
+                  <span className="rs-error block">{fieldErrors.email}</span>
                 ) : null}
               </label>
-              <label className="flex flex-col gap-1">
-                <span className="font-label-sm text-label-sm text-primary">Message</span>
+              <label className="block">
+                <span className="rs-label">Message</span>
                 <textarea
                   name="message"
                   required
@@ -86,14 +85,14 @@ export function ContactSection() {
                   aria-invalid={fieldErrors.message ? true : undefined}
                 />
                 {fieldErrors.message ? (
-                  <span className="font-body-sm text-body-sm text-error">{fieldErrors.message}</span>
+                  <span className="rs-error block">{fieldErrors.message}</span>
                 ) : null}
               </label>
-              {state?.message ? <p className="font-body-sm text-body-sm text-error">{state.message}</p> : null}
+              {state?.message ? <p className="rs-error">{state.message}</p> : null}
               <button
                 type="submit"
                 disabled={pending}
-                className="font-label-lg text-label-lg self-start rounded-lg bg-primary-container px-space-xl py-3 font-bold text-on-primary shadow-md transition-colors hover:bg-secondary disabled:opacity-70"
+                className="rs-btn mt-2"
               >
                 {pending ? "Sending..." : "Send Message"}
               </button>

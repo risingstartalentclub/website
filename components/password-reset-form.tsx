@@ -6,18 +6,20 @@ import { requestPasswordReset, updatePassword, type AuthState } from "@/app/acti
 import { PasswordEye, playfulFieldClass } from "@/components/auth-form";
 import { emailError, passwordError } from "@/lib/validation";
 
-const buttonClass =
-  "font-label-lg text-label-lg rounded-2xl bg-primary-container py-3.5 font-bold text-on-primary shadow-md transition-colors hover:bg-secondary disabled:opacity-70";
+const buttonClass = "rs-btn mt-2";
+
+const backLinkClass =
+  "text-center text-sm font-semibold text-[color:var(--rs-gold)] underline-offset-4 hover:underline";
 
 export function ResetLinkNotice({ message }: { message: string }) {
   return (
-    <div className="flex flex-col gap-space-md">
-      <h2 className="font-headline-md text-headline-md text-primary">New password</h2>
-      <p className="font-body-md text-body-md text-on-surface-variant">{message}</p>
-      <Link href="/forgot-password" className={`${buttonClass} text-center`}>
+    <div className="flex flex-col gap-3">
+      <h2 className="font-headline-md text-headline-md text-[color:var(--rs-ink)]">New password</h2>
+      <p className="rs-note">{message}</p>
+      <Link href="/forgot-password" className={buttonClass}>
         Request a new link
       </Link>
-      <Link href="/login" className="font-body-sm text-body-sm text-center font-semibold text-secondary">
+      <Link href="/login" className={backLinkClass}>
         Back to log in
       </Link>
     </div>
@@ -35,13 +37,13 @@ export function ForgotPasswordForm() {
   }
 
   return (
-    <form action={formAction} className="flex flex-col gap-space-md" noValidate onSubmit={onSubmit}>
-      <h2 className="font-headline-md text-headline-md text-primary">Forgot password</h2>
-      <p className="-mt-2 font-body-md text-body-md text-on-surface-variant">
+    <form action={formAction} className="flex flex-col gap-3" noValidate onSubmit={onSubmit}>
+      <h2 className="font-headline-md text-headline-md text-[color:var(--rs-ink)]">Forgot password</h2>
+      <p className="-mt-1 font-body-md text-body-md text-[color:var(--rs-soft)]">
         Use the email on the parent account. We’ll send a link to choose a new password.
       </p>
-      <label className="flex flex-col gap-1">
-        <span className="font-label-sm text-label-sm text-primary">Email address</span>
+      <label className="block">
+        <span className="rs-label">Email address</span>
         <input
           name="email"
           required
@@ -52,18 +54,18 @@ export function ForgotPasswordForm() {
           maxLength={160}
           aria-invalid={emailMessage ? true : undefined}
         />
-        {emailMessage ? <span className="font-body-sm text-body-sm text-error">{emailMessage}</span> : null}
+        {emailMessage ? <span className="rs-error block">{emailMessage}</span> : null}
       </label>
-      {state?.error ? <p className="font-body-sm text-body-sm text-error">{state.error}</p> : null}
+      {state?.error ? <p className="rs-error">{state.error}</p> : null}
       {state?.message ? (
-        <p className="font-body-sm text-body-sm rounded-lg bg-surface-container-low p-space-sm text-primary">
+        <p className="rs-note">
           {state.message}
         </p>
       ) : null}
       <button type="submit" disabled={pending} className={buttonClass}>
         {pending ? "Please wait..." : "Send reset link"}
       </button>
-      <Link href="/login" className="font-body-sm text-body-sm text-center font-semibold text-secondary">
+      <Link href="/login" className={backLinkClass}>
         Back to log in
       </Link>
     </form>
@@ -91,13 +93,13 @@ export function ResetPasswordForm() {
   }
 
   return (
-    <form action={formAction} className="flex flex-col gap-space-md" noValidate onSubmit={onSubmit}>
-      <h2 className="font-headline-md text-headline-md text-primary">New password</h2>
-      <p className="-mt-2 font-body-md text-body-md text-on-surface-variant">
+    <form action={formAction} className="flex flex-col gap-3" noValidate onSubmit={onSubmit}>
+      <h2 className="font-headline-md text-headline-md text-[color:var(--rs-ink)]">New password</h2>
+      <p className="-mt-1 font-body-md text-body-md text-[color:var(--rs-soft)]">
         Choose a new password, then we’ll sign you in.
       </p>
-      <div className="flex flex-col gap-1">
-        <label htmlFor={passwordId} className="font-label-sm text-label-sm text-primary">
+      <div>
+        <label htmlFor={passwordId} className="rs-label">
           New password
         </label>
         <span className="relative block">
@@ -116,7 +118,7 @@ export function ResetPasswordForm() {
           />
           <button
             type="button"
-            className="absolute top-1/2 right-1.5 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-on-surface-variant"
+            className="absolute top-1/2 right-1.5 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-[color:var(--rs-soft)]"
             aria-label={showPassword ? "Hide password" : "Show password"}
             aria-pressed={showPassword}
             onClick={() => setShowPassword((visible) => !visible)}
@@ -124,15 +126,15 @@ export function ResetPasswordForm() {
             <PasswordEye hidden={!showPassword} />
           </button>
         </span>
-        <span id={rulesId} className="font-body-sm text-body-sm text-on-surface-variant">
+        <span id={rulesId} className="rs-hint block">
           At least 8 characters, with one letter and one number.
         </span>
         {fieldErrors.password ? (
-          <span className="font-body-sm text-body-sm text-error">{fieldErrors.password}</span>
+          <span className="rs-error block">{fieldErrors.password}</span>
         ) : null}
       </div>
-      <label className="flex flex-col gap-1" htmlFor={confirmId}>
-        <span className="font-label-sm text-label-sm text-primary">Confirm password</span>
+      <label className="block" htmlFor={confirmId}>
+        <span className="rs-label">Confirm password</span>
         <input
           id={confirmId}
           name="confirmPassword"
@@ -146,14 +148,14 @@ export function ResetPasswordForm() {
           aria-invalid={fieldErrors.confirmPassword ? true : undefined}
         />
         {fieldErrors.confirmPassword ? (
-          <span className="font-body-sm text-body-sm text-error">{fieldErrors.confirmPassword}</span>
+          <span className="rs-error block">{fieldErrors.confirmPassword}</span>
         ) : null}
       </label>
-      {state?.error ? <p className="font-body-sm text-body-sm text-error">{state.error}</p> : null}
+      {state?.error ? <p className="rs-error">{state.error}</p> : null}
       <button type="submit" disabled={pending} className={buttonClass}>
         {pending ? "Please wait..." : "Save password"}
       </button>
-      <Link href="/login" className="font-body-sm text-body-sm text-center font-semibold text-secondary">
+      <Link href="/login" className={backLinkClass}>
         Back to log in
       </Link>
     </form>

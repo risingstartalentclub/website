@@ -4,7 +4,13 @@ import { Suspense } from "react";
 import { AdminDesk } from "@/components/admin-desk";
 import type { ContestEntryRow } from "@/components/admin-winners";
 import { contests as fallbackContests } from "@/lib/content";
-import { contestColumns, contestColumnsLegacy, contestFromRow, type ContestRow } from "@/lib/get-contests";
+import {
+  contestColumns,
+  contestColumnsLegacy,
+  contestColumnsNoFrame,
+  contestFromRow,
+  type ContestRow,
+} from "@/lib/get-contests";
 import {
   adminSection,
   adminSections,
@@ -197,6 +203,12 @@ async function AdminGate({
   if (!viewer.isAdmin) notFound();
 
   let contestsResult = contestResult;
+  if (needsContests && contestsResult?.error?.code === "42703") {
+    contestsResult = (await supabase
+      .from("contests")
+      .select(contestColumnsNoFrame)
+      .order("sort_order", { ascending: true })) as typeof contestsResult;
+  }
   if (needsContests && contestsResult?.error?.code === "42703") {
     contestsResult = (await supabase
       .from("contests")
