@@ -434,10 +434,19 @@ export async function ParentPanel({
                             ) : (
                               <span className="rounded-full bg-white px-2 py-0.5 text-[color:var(--rs-gold)]">Results soon</span>
                             )}
-                            {entryPage && open ? (
-                              <Link href={entryPage} className="ml-auto text-[color:var(--rs-maroon)] underline underline-offset-2">
-                                Download photo again
-                              </Link>
+                            {entryPage ? (
+                              <a
+                                href={`/api/entry-photo?entry=${entry.id}`}
+                                download
+                                className="ml-auto inline-flex items-center gap-1 rounded-full bg-[color:var(--rs-maroon)] px-2.5 py-0.5 font-semibold text-white"
+                              >
+                                <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M12 3v12" />
+                                  <path d="M7 10l5 5 5-5" />
+                                  <path d="M5 21h14" />
+                                </svg>
+                                Download photo
+                              </a>
                             ) : null}
                           </div>
                           {entry.paymentRef ? (

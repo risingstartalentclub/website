@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import { submitEntry } from "@/app/actions/entries";
+import { entryPhotoBucket, entryPhotoFileName, entryPhotoPath } from "@/lib/entry-photos";
 import { payEntryFee } from "@/lib/razorpay-checkout";
+import { createClient } from "@/lib/supabase/client";
 import { ageError, cityError, genderError, instagramError } from "@/lib/validation";
 
 export type FrameChild = {
@@ -42,9 +44,28 @@ function rupees(amount: number) {
   return `₹${Number.isInteger(amount) ? amount : amount.toFixed(2)}`;
 }
 
-function fileName(name: string) {
-  const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  return `rising-star-${slug || "entry"}.png`;
+/** Saves the framed photo so the parent panel can download it again. Failures are ignored. */
+async function storePhoto(file: File, contestSlug: string, participantId: string) {
+  try {
+    const supabase = createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return;
+    await supabase.storage
+      .from(entryPhotoBucket)
+      .upload(entryPhotoPath(user.id, contestSlug, participantId), file, { upsert: true, contentType: "image/png" });
+  } catch {
+    // The photo is already downloaded; storing it is only a convenience.
+  }
+}
+
+function canShareFile(file: File) {
+  try {
+    return typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
+  } catch {
+    return false;
+  }
 }
 
 export function MyCultureFrame({
@@ -378,11 +399,14 @@ export function MyCultureFrame({
       say("The download did not work. Please try again.", "err");
       return null;
     }
-    const file = new File([blob], fileName(childName), { type: "image/png" });
+    const file = new File([blob], entryPhotoFileName(childName), { type: "image/png" });
     const url = URL.createObjectURL(file);
-    saveFile(file, url);
-    const canShare = typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
-    setShareFile(canShare ? file : null);
+    try {
+      saveFile(file, url);
+    } catch {
+      // Some phones block a download that does not follow a tap; "Download again" still works.
+    }
+    setShareFile(canShareFile(file) ? file : null);
     return { file, url };
   }
 
@@ -399,6 +423,7 @@ export function MyCultureFrame({
     if (alreadyIn && picked) {
       const png = await downloadPng(picked.fullName);
       if (png) {
+        void storePhoto(png.file, contest.slug, picked.id);
         say("");
         setAdjusting(false);
         setSuccess({
@@ -446,12 +471,23 @@ export function MyCultureFrame({
       form.set("instagramUrl", instagram.trim());
     }
 
-    let result: Awaited<ReturnType<typeof submitEntry>>;
-    try {
-      result = await submitEntry(null, form);
-    } catch {
+    let result: Awaited<ReturnType<typeof submitEntry>> = null;
+    for (let attempt = 0; attempt < 2 && !result; attempt += 1) {
+      try {
+        result = await submitEntry(null, form);
+      } catch {
+        // Network drop, or the site was updated while this page was open. Try once more.
+        if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 1200));
+      }
+    }
+    if (!result) {
       setBusy("");
-      say("The entry could not be saved. Check your internet connection and try again.", "err");
+      say(
+        orderId
+          ? "Your payment is safe, but the entry was not saved yet. Reload this page and tap the button again — you will not be charged twice."
+          : "The entry could not be saved. Reload this page and try again.",
+        "err",
+      );
       return;
     }
     setBusy("");
@@ -488,6 +524,7 @@ export function MyCultureFrame({
     setFinished(true);
     const png = await downloadPng(childName);
     if (png) {
+      if (savedId) void storePhoto(png.file, contest.slug, savedId);
       say("");
       setAdjusting(false);
       setSuccess({
@@ -954,7 +991,7 @@ function Congratulations({
           {success.code ? (
             <div className="rounded-2xl bg-[color:var(--rs-ink)] px-4 py-3 text-white">
               <p className="text-xs tracking-wider uppercase opacity-75">Participant code</p>
-              <p className="text-lg font-bold tracking-wide sm:text-2xl">{success.code}</p>
+              <p className="text-base font-bold whitespace-nowrap sm:text-xl">{success.code}</p>
             </div>
           ) : null}
           <div className="rounded-2xl bg-[color:var(--rs-tint)] px-4 py-3">
