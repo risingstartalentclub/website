@@ -32,7 +32,7 @@ export const metadata: Metadata = {
     "Put your child's traditional dress photo in the My Culture, My Pride frame, download it and share it on your Instagram story.",
 };
 
-export default function MyCulturePage() {
+export default function MyCulturePage({ searchParams }: { searchParams: Promise<{ child?: string | string[] }> }) {
   return (
     <SiteFrame>
       <div className={`${poppins.className} min-h-full bg-[color:var(--rs-cream)] text-[color:var(--rs-ink)]`}>
@@ -50,6 +50,7 @@ export default function MyCulturePage() {
         <Suspense fallback={<p className="px-4 py-10 text-center text-[color:var(--rs-soft)]">Loading the photo frame...</p>}>
           <FrameLoader
             fonts={{ title: playfair.style.fontFamily, body: poppins.style.fontFamily }}
+            searchParams={searchParams}
           />
         </Suspense>
       </div>
@@ -87,8 +88,16 @@ function childrenFromRows(rows: unknown): FrameChild[] {
   });
 }
 
-async function FrameLoader({ fonts }: { fonts: { title: string; body: string } }) {
+async function FrameLoader({
+  fonts,
+  searchParams,
+}: {
+  fonts: { title: string; body: string };
+  searchParams: Promise<{ child?: string | string[] }>;
+}) {
   await connection();
+  const { child: childParam } = await searchParams;
+  const startChildId = typeof childParam === "string" ? childParam : "";
   if (!isSupabaseConfigured()) {
     return (
       <Notice
@@ -156,6 +165,7 @@ async function FrameLoader({ fonts }: { fonts: { title: string; body: string } }
 
   return (
     <MyCultureFrame
+      startChildId={startChildId}
       contest={{
         slug: contest.slug,
         title: contest.title,

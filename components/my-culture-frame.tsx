@@ -73,30 +73,41 @@ export function MyCultureFrame({
   savedChildren,
   registered: registeredList,
   fonts,
+  startChildId = "",
 }: {
   contest: FrameContest;
   savedChildren: FrameChild[];
   /** Children already entered in this contest, with their participant code ("" if none yet). */
   registered: { participantId: string; code: string }[];
   fonts: { title: string; body: string };
+  /** Opened from the parent panel for an entry with no saved photo: start with this child picked. */
+  startChildId?: string;
 }) {
+  const startChild = savedChildren.find((child) => child.id === startChildId);
   const [children, setChildren] = useState(savedChildren);
   const [registered, setRegistered] = useState(
     () => new Map(registeredList.map((item) => [item.participantId, item.code])),
   );
   const [mode, setMode] = useState<"saved" | "new">(savedChildren.length > 0 ? "saved" : "new");
-  const [pickedId, setPickedId] = useState(savedChildren[0]?.id ?? "");
+  const [pickedId, setPickedId] = useState(startChild?.id ?? savedChildren[0]?.id ?? "");
   const [name, setName] = useState("");
   const [age, setAge] = useState("");
   const [gender, setGender] = useState<"" | "boy" | "girl">("");
-  const [city, setCity] = useState(savedChildren[0]?.city ?? "");
+  const [city, setCity] = useState(startChild?.city ?? savedChildren[0]?.city ?? "");
   const [instagram, setInstagram] = useState("");
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [photo, setPhoto] = useState<HTMLImageElement | null>(null);
   const [zoom, setZoom] = useState(1);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState<"" | "paying" | "saving">("");
-  const [message, setMessage] = useState<Message>({ text: "", kind: "" });
+  const [message, setMessage] = useState<Message>(() =>
+    startChild
+      ? {
+          text: `${startChild.fullName}'s photo was not saved yet. Add the photo once more and download it — next time it downloads straight from your parent panel.`,
+          kind: "",
+        }
+      : { text: "", kind: "" },
+  );
   const [finished, setFinished] = useState(false);
   const [shareFile, setShareFile] = useState<File | null>(null);
   const [success, setSuccess] = useState<Success | null>(null);

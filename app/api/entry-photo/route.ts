@@ -29,17 +29,22 @@ export async function GET(request: Request) {
     return back(request, "/parent-panel?view=participated");
   }
 
-  const { data: signed } = await supabase.storage
+  const { data: photo } = await supabase.storage
     .from(entryPhotoBucket)
-    .createSignedUrl(entryPhotoPath(user.id, entry.contest_slug, entry.participant_id), 120, {
-      download: entryPhotoFileName(entry.participant_name),
+    .download(entryPhotoPath(user.id, entry.contest_slug, entry.participant_id));
+  if (photo) {
+    const name = entryPhotoFileName(entry.participant_name);
+    return new Response(photo, {
+      headers: {
+        "Content-Type": "image/png",
+        "Content-Disposition": `attachment; filename="${name}"`,
+        "Cache-Control": "private, no-store",
+      },
     });
-  if (signed?.signedUrl) {
-    return new Response(null, { status: 302, headers: { Location: signed.signedUrl, "Cache-Control": "no-store" } });
   }
 
   // No saved photo (entered before photos were stored): make it again on the contest's page.
   const contests = await getContests();
   const page = contests.find((contest) => contest.slug === entry.contest_slug)?.entryPage;
-  return back(request, page || "/parent-panel?view=participated");
+  return back(request, page ? `${page}?child=${entry.participant_id}` : "/parent-panel?view=participated");
 }
