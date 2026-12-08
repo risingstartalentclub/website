@@ -42,7 +42,7 @@ export default function MyCulturePage() {
             My Culture, <span className="text-[color:var(--rs-gold)]">My Pride</span>
           </h1>
           <p className="mt-1.5 max-w-xl text-base text-[color:var(--rs-soft)]">
-            Apne bachche ki photo frame mein lagao, download karo aur Insta story par share karo.
+            Put your child&apos;s photo in the frame, download it and share it on your Instagram story.
           </p>
         </header>
         <Suspense fallback={<p className="px-4 py-10 text-center text-[color:var(--rs-soft)]">Loading the photo frame...</p>}>

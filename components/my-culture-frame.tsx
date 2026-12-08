@@ -182,8 +182,8 @@ export function MyCultureFrame({
       ctx.fillRect(BOX.x, BOX.y, BOX.w, BOX.h);
       ctx.fillStyle = C.soft;
       ctx.font = `500 40px ${bodyFont}`;
-      ctx.fillText("Yahan aapke bachche", W / 2, BOX.y + BOX.h / 2 - 10);
-      ctx.fillText("ki photo aayegi", W / 2, BOX.y + BOX.h / 2 + 46);
+      ctx.fillText("Your child's photo", W / 2, BOX.y + BOX.h / 2 - 10);
+      ctx.fillText("will appear here", W / 2, BOX.y + BOX.h / 2 + 46);
     }
     ctx.restore();
 
@@ -284,7 +284,7 @@ export function MyCultureFrame({
       setShareFile(null);
       say("");
     };
-    img.onerror = () => say("Ye photo open nahi hui. Doosri photo try karo.", "err");
+    img.onerror = () => say("This photo could not be opened. Please try another photo.", "err");
     img.src = url;
   }
 
@@ -326,7 +326,7 @@ export function MyCultureFrame({
     if (!canvas) return false;
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!blob) {
-      say("Download nahi ho paya, dobara try karo.", "err");
+      say("The download did not work. Please try again.", "err");
       return false;
     }
     const name = fileName(childName);
@@ -346,16 +346,16 @@ export function MyCultureFrame({
 
   async function onDownload() {
     if (!photo) {
-      say("Pehle photo upload karo.", "err");
+      say("Please upload a photo first.", "err");
       return;
     }
     if (!validate()) {
-      say("Upar ki details check karo.", "err");
+      say("Please check the details above.", "err");
       return;
     }
 
     if (alreadyIn && picked) {
-      if (await downloadPng(picked.fullName)) say("Photo saved ✓ Ab Insta story par share karo!", "ok");
+      if (await downloadPng(picked.fullName)) say("Photo saved ✓ Now share it on your Instagram story!", "ok");
       return;
     }
 
@@ -371,7 +371,7 @@ export function MyCultureFrame({
       if (result.status !== "paid") {
         setBusy("");
         say(
-          result.status === "cancelled" ? "Payment cancel ho gaya. Entry abhi complete nahi hui." : result.message,
+          result.status === "cancelled" ? "Payment cancelled. The entry is not complete yet." : result.message,
           "err",
         );
         return;
@@ -398,7 +398,7 @@ export function MyCultureFrame({
       result = await submitEntry(null, form);
     } catch {
       setBusy("");
-      say("Entry save nahi hui. Internet check karke dobara try karo.", "err");
+      say("The entry could not be saved. Check your internet connection and try again.", "err");
       return;
     }
     setBusy("");
@@ -406,7 +406,7 @@ export function MyCultureFrame({
     const savedId = result?.participantId;
     const duplicate = !result?.ok && Boolean(savedId);
     if (!result?.ok && !duplicate) {
-      say(result?.message ?? "Entry save nahi hui. Dobara try karo.", "err");
+      say(result?.message ?? "The entry could not be saved. Please try again.", "err");
       return;
     }
 
@@ -434,8 +434,8 @@ export function MyCultureFrame({
     if (await downloadPng(childName)) {
       say(
         duplicate
-          ? "Ye bachcha pehle se registered hai. Photo saved ✓"
-          : `${childName} registered ✓ Photo saved — ab Insta story par share karo!`,
+          ? "This child is already registered. Photo saved ✓"
+          : `${childName} is registered ✓ Photo saved. Now share it on your Instagram story!`,
         "ok",
       );
     }
@@ -677,7 +677,7 @@ export function MyCultureFrame({
             </svg>
             <span>{photo ? "Photo added ✓ Tap to change" : "Tap to choose your child's photo"}</span>
             <small className="font-normal text-[color:var(--rs-soft)]">
-              Traditional dress photo · JPG or PNG · purani photo bhi chalegi
+              Traditional dress photo · JPG or PNG · an older photo is fine too
             </small>
             <input
               ref={fileRef}
@@ -706,7 +706,7 @@ export function MyCultureFrame({
               }}
             />
           </div>
-          <p className="rs-hint">Photo ko preview par drag karke set karo.</p>
+          <p className="rs-hint">Drag the photo in the preview to position it.</p>
         </div>
       </section>
 
@@ -784,8 +784,8 @@ export function MyCultureFrame({
         </div>
 
         <div className="rs-note">
-          <b>Next:</b> photo ko Instagram story par daalo, <b>@risingstartalentclub</b> ko tag karo aur follow karo.
-          Tabhi entry complete hogi.
+          <b>Next:</b> post the photo on your Instagram story, tag <b>@risingstartalentclub</b> and follow us.
+          Your entry is complete only after you do this.
           {finished && contest.participationMessage ? (
             <p className="mt-2 whitespace-pre-wrap">{contest.participationMessage}</p>
           ) : null}
