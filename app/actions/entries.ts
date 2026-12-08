@@ -14,7 +14,7 @@ export type EntryState = {
   message: string;
   instruction?: string;
   participantId?: string;
-  /** Unique code from supabase/11-participant-code.sql, e.g. RS00012. */
+  /** Unique code from supabase/13-contest-participant-codes.sql, e.g. RSTC-04-01. */
   participantCode?: string;
   /** Set when a paid contest needs a payment before this entry can be saved. */
   needsPayment?: boolean;

@@ -546,7 +546,7 @@ export function MyCultureFrame({
                 type="text"
                 className="rs-input"
                 maxLength={60}
-                placeholder="Surat"
+                placeholder="Bangalore"
                 autoComplete="address-level2"
                 value={city}
                 aria-invalid={errors.city ? true : undefined}
@@ -612,7 +612,7 @@ export function MyCultureFrame({
                     type="text"
                     className="rs-input"
                     maxLength={60}
-                    placeholder="Surat"
+                    placeholder="Bangalore"
                     autoComplete="address-level2"
                     value={city}
                     aria-invalid={errors.city ? true : undefined}

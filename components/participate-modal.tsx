@@ -229,7 +229,7 @@ function EntryRound({
                 name="city"
                 type="text"
                 maxLength={60}
-                placeholder="Surat"
+                placeholder="Bangalore"
                 autoComplete="address-level2"
                 aria-invalid={fieldErrors.city ? true : undefined}
                 className="rs-input"

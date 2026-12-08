@@ -210,7 +210,7 @@ export async function ParentPanel({
   }
   const children = savedChildrenFromRows(childRows);
 
-  // Participant codes come from supabase/11-participant-code.sql; skip them until it is run.
+  // Participant codes come from supabase/11 and 13 SQL files; skip them until it is run.
   const codeResult = await supabase.from("entries").select("id, participant_code").eq("user_id", viewer.id);
   if (!codeResult.error) {
     const codes = new Map(
