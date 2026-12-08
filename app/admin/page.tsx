@@ -7,7 +7,7 @@ import { contests as fallbackContests } from "@/lib/content";
 import {
   contestColumns,
   contestColumnsLegacy,
-  contestColumnsNoFrame,
+  contestColumnsNoPage,
   contestFromRow,
   type ContestRow,
 } from "@/lib/get-contests";
@@ -216,7 +216,7 @@ async function AdminGate({
   if (needsContests && contestsResult?.error?.code === "42703") {
     contestsResult = (await supabase
       .from("contests")
-      .select(contestColumnsNoFrame)
+      .select(contestColumnsNoPage)
       .order("sort_order", { ascending: true })) as typeof contestsResult;
   }
   if (needsContests && contestsResult?.error?.code === "42703") {

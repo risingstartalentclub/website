@@ -17,16 +17,16 @@ export type ContestRow = {
   age_range: string;
   is_hero?: boolean;
   participation_message?: string | null;
-  photo_frame?: boolean | null;
+  entry_page?: string | null;
 };
 
 const contestColumnsLegacy =
   "slug, name, banner_url, description, reward, entry_fee, start_date, end_date, result_date, registration_status, age_range, is_hero, sort_order";
 
-/** Before supabase/9-payments-and-city.sql: no photo_frame column yet. */
-const contestColumnsNoFrame = `${contestColumnsLegacy}, participation_message`;
+/** Before supabase/12-contest-entry-page.sql: no entry_page column yet. */
+const contestColumnsNoPage = `${contestColumnsLegacy}, participation_message`;
 
-const contestColumns = `${contestColumnsNoFrame}, photo_frame`;
+const contestColumns = `${contestColumnsNoPage}, entry_page`;
 
 function dayLabel(value: string) {
   const [year, month, day] = value.slice(0, 10).split("-").map(Number);
@@ -70,7 +70,7 @@ export function contestFromRow(row: ContestRow): Contest {
     resultDate: typeof row.result_date === "string" ? row.result_date.slice(0, 10) : "",
     participationMessage:
       typeof row.participation_message === "string" ? row.participation_message : "",
-    photoFrame: row.photo_frame === true,
+    entryPage: typeof row.entry_page === "string" ? row.entry_page : "",
   };
 }
 
@@ -94,7 +94,7 @@ export async function getContests(sample = true): Promise<Contest[]> {
   if (error?.code === "42703") {
     const withoutFrame = await supabase
       .from("contests")
-      .select(contestColumnsNoFrame)
+      .select(contestColumnsNoPage)
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true });
     data = withoutFrame.data as typeof data;
@@ -120,4 +120,4 @@ export async function getContests(sample = true): Promise<Contest[]> {
   });
 }
 
-export { contestColumns, contestColumnsLegacy, contestColumnsNoFrame };
+export { contestColumns, contestColumnsLegacy, contestColumnsNoPage };

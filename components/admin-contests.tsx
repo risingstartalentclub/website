@@ -8,6 +8,7 @@ import { ContestParticipants, type ContestEntryRow } from "@/components/admin-wi
 import { Icon } from "@/components/icon";
 import { adminPath } from "@/lib/admin-path";
 import type { Contest } from "@/lib/content";
+import { entryPages } from "@/lib/entry-pages";
 
 const fieldClass =
   "font-body-md text-body-md w-full rounded-lg border border-surface-variant bg-surface px-3 py-2.5 text-on-surface outline-none focus:border-secondary";
@@ -265,13 +266,19 @@ function ContestEditor({ contest, onClose }: { contest: Contest | null; onClose:
           </span>
         </label>
 
-        <label className="flex items-start gap-2 rounded-lg bg-surface px-3 py-3">
-          <input name="photoFrame" type="checkbox" defaultChecked={current?.photoFrame ?? false} className="mt-1" />
-          <span className="font-body-sm text-body-sm text-on-surface">
-            Photo frame entry. Participate Now opens the My Culture, My Pride page (/my-culture-my-pride), where parents
-            add their child, upload a photo and download the framed Instagram story. Turn this on for one open contest.
-          </span>
-        </label>
+        <Field
+          label="Entry page"
+          hint="Where Participate Now goes. Choose this contest's own page, or the standard entry form. Each page belongs to one contest."
+        >
+          <select name="entryPage" defaultValue={current?.entryPage ?? ""} className={fieldClass}>
+            <option value="">Standard entry form</option>
+            {entryPages.map((page) => (
+              <option key={page.path} value={page.path}>
+                {page.label} — {page.path}
+              </option>
+            ))}
+          </select>
+        </Field>
 
         {state?.error ? <p className="font-body-sm text-body-sm text-error">{state.error}</p> : null}
         {removeState?.error ? <p className="font-body-sm text-body-sm text-error">{removeState.error}</p> : null}

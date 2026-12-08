@@ -154,7 +154,7 @@ export function CompetitionsSection({
                   <div>
                     {contest.status === "closed" ? null : (
                       <Link
-                        href={participateHref(contest.slug, signedIn, contest.photoFrame)}
+                        href={participateHref(contest.slug, signedIn, contest.entryPage)}
                         className="font-label-md text-label-md group flex items-center justify-center gap-1.5 rounded-lg bg-primary-container px-space-sm py-3 text-center font-bold text-on-primary shadow-md transition-colors hover:bg-secondary"
                       >
                         <span>Participate Now</span>

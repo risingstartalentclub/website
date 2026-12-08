@@ -4,6 +4,7 @@ import { revalidatePath, updateTag } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured, supabaseSetupMessage } from "@/lib/supabase/env";
 import { uploadAdminImage } from "@/app/actions/media";
+import { isEntryPage } from "@/lib/entry-pages";
 import { isSafeImageUrl } from "@/lib/site-images";
 
 export type ContestState = {
@@ -54,7 +55,7 @@ function cardFromForm(formData: FormData) {
   const resultDate = dateValue(formData, "resultDate");
   const registrationStatus = text(formData, "registrationStatus", 20) === "closed" ? "closed" : "open";
   const isHero = formData.get("isHero") === "on";
-  const photoFrame = formData.get("photoFrame") === "on";
+  const entryPage = text(formData, "entryPage", 120);
   const participationMessage = text(formData, "participationMessage", 800);
 
   if (name.length < 2) return { error: "Enter the contest name." };
@@ -65,6 +66,9 @@ function cardFromForm(formData: FormData) {
   if (!startDate || !endDate || !resultDate) return { error: "Enter the start, end, and result dates." };
   if (startDate > endDate || endDate > resultDate) {
     return { error: "The start date must be on or before the end date, and the result date must be on or after the end date." };
+  }
+  if (entryPage && !isEntryPage(entryPage)) {
+    return { error: "Choose an entry page from the list." };
   }
   if (participationMessage.length < 10) {
     return { error: "Enter the thank-you or instruction parents see after they enter." };
@@ -86,14 +90,14 @@ function cardFromForm(formData: FormData) {
       registration_status: registrationStatus,
       is_hero: isHero,
       participation_message: participationMessage,
-      photo_frame: photoFrame,
+      entry_page: entryPage || null,
     },
   };
 }
 
 function failed(error: { code?: string; message?: string }) {
   if (error.code === "42703") {
-    return "Run supabase/8-participation-message.sql and supabase/9-payments-and-city.sql in the Supabase SQL editor, then save the contest again.";
+    return "Run the newest files in the supabase folder (up to 12-contest-entry-page.sql) in the Supabase SQL editor, then save the contest again.";
   }
   if (error.code === "42P01" || error.message?.includes("contests")) {
     return setupMessage;
@@ -145,6 +149,9 @@ export async function saveContest(_previous: ContestState, formData: FormData): 
     : await admin.supabase.from("contests").insert({ ...row, slug, sort_order: sortOrder });
 
   if (error) {
+    if (error.code === "23505" && error.message?.includes("entry_page")) {
+      return { error: "Another contest already uses this entry page. Each page belongs to one contest." };
+    }
     if (error.code === "23505" && error.message?.includes("one_hero")) {
       return { error: "Another contest is already on the homepage. Save this card again to replace it." };
     }

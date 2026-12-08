@@ -9,7 +9,7 @@ import { OpenEntryForm } from "@/components/open-entry-form";
 import type { SavedChild } from "@/components/participate-modal";
 import { getContests } from "@/lib/get-contests";
 import { getSiteImages } from "@/lib/get-site-images";
-import { myCulturePath, parentEntryPath, parentPanelPath } from "@/lib/parent-panel";
+import { contestEntryPath, parentEntryPath, parentPanelPath } from "@/lib/parent-panel";
 import { applyContestImages } from "@/lib/site-images";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -222,8 +222,8 @@ export async function ParentPanel({
   const live = applyContestImages(contests, images).filter((contest) => contest.status !== "closed");
   const openSlugs = new Set(live.map((contest) => contest.slug));
   const opening = requestedSlug ? live.find((contest) => contest.slug === requestedSlug) : undefined;
-  if (opening?.photoFrame) redirect(myCulturePath);
-  const photoFrameSlugs = new Set(live.filter((contest) => contest.photoFrame).map((contest) => contest.slug));
+  if (opening?.entryPage) redirect(opening.entryPage);
+  const entryPageBySlug = new Map(live.map((contest) => [contest.slug, contest.entryPage ?? ""]));
   const participated = new Map<string, PanelEntry[]>();
   for (const entry of entries) {
     const group = participated.get(entry.contestSlug) ?? [];
@@ -282,7 +282,7 @@ export async function ParentPanel({
                         <h3 className="font-headline-sm text-headline-sm text-primary">{group[0]?.contestTitle}</h3>
                         {openSlugs.has(slug) ? (
                           <Link
-                            href={photoFrameSlugs.has(slug) ? myCulturePath : parentEntryPath(slug)}
+                            href={contestEntryPath(slug, entryPageBySlug.get(slug))}
                             className="font-label-md text-label-md w-fit rounded-lg bg-primary-container px-4 py-2 font-bold text-on-primary"
                           >
                             Add another child

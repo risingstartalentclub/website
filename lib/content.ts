@@ -29,8 +29,8 @@ export type Contest = {
   endDate?: string;
   resultDate?: string;
   participationMessage?: string;
-  /** Participate opens the My Culture photo-frame page instead of the entry form. */
-  photoFrame?: boolean;
+  /** The contest's own entry page (contests.entry_page). Empty: the standard entry form. */
+  entryPage?: string;
 };
 
 export const contests: Contest[] = [

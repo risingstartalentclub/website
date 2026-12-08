@@ -6,7 +6,6 @@ import { Suspense } from "react";
 import { MyCultureFrame, type FrameChild } from "@/components/my-culture-frame";
 import { SiteFrame } from "@/components/site-frame";
 import { getContests } from "@/lib/get-contests";
-import { myCulturePath } from "@/lib/parent-panel";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import { getViewer } from "@/lib/viewer";
@@ -23,6 +22,9 @@ const poppins = Poppins({
   weight: ["400", "500", "600", "700"],
   display: "swap",
 });
+
+/** This page's link. A contest uses it when contests.entry_page is set to this value. */
+const pagePath = "/my-culture-my-pride";
 
 export const metadata: Metadata = {
   title: "My Culture, My Pride",
@@ -98,13 +100,12 @@ async function FrameLoader({ fonts }: { fonts: { title: string; body: string } }
 
   const viewer = await getViewer("public");
   if (!viewer.signedIn || !viewer.id) {
-    redirect(`/login?next=${encodeURIComponent(myCulturePath)}`);
+    redirect(`/login?next=${encodeURIComponent(pagePath)}`);
   }
 
   const contests = await getContests(false);
-  // The contest an admin marked "Photo frame entry"; the open one wins.
-  const framed = contests.filter((item) => item.photoFrame);
-  const contest = framed.find((item) => item.status !== "closed") ?? framed[0];
+  // Only the contest whose entry page is this page. One page belongs to one contest.
+  const contest = contests.find((item) => item.entryPage === pagePath);
   if (!contest || contest.status === "closed") {
     return (
       <Notice
