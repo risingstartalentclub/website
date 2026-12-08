@@ -6,6 +6,7 @@ import { AdminContests } from "@/components/admin-contests";
 import { AdminEnquiries } from "@/components/admin-enquiries";
 import type { ContestEntryRow } from "@/components/admin-winners";
 import { AdminDashboard } from "@/components/admin-dashboard";
+import { AdminPayments } from "@/components/admin-payments";
 import { AdminPeople } from "@/components/admin-people";
 import { LogoutButton } from "@/components/logout-button";
 import {
@@ -13,6 +14,7 @@ import {
   adminSections,
   type AdminCounts,
   type AdminEnquiry,
+  type AdminPayment,
   type AdminPerson,
   type AdminSectionId,
 } from "@/lib/admin-path";
@@ -34,6 +36,10 @@ const sectionCopy: Record<AdminSectionId, { title: string; body: string }> = {
   users: {
     title: "Parent List",
     body: "Parents who created an account on the website.",
+  },
+  payments: {
+    title: "Payments",
+    body: "Entry fees collected with Razorpay. Filter, search, export, or check unfinished orders.",
   },
   enquiries: {
     title: "Enquiry List",
@@ -73,6 +79,13 @@ function MenuIcon({
         <circle cx="16.2" cy="9" r="2.1" />
         <path d="M3.8 18.5c.5-2.6 2.6-4.2 5.2-4.2s4.7 1.6 5.2 4.2" />
         <path d="M14.2 14.4c1.6.2 3 .9 3.8 2.4" />
+      </>
+    ),
+    payments: (
+      <>
+        <rect x="3.5" y="6" width="17" height="12" rx="2" />
+        <path d="M3.5 10h17" />
+        <path d="M7 14.5h3" />
       </>
     ),
     enquiries: (
@@ -126,6 +139,8 @@ export function AdminDesk({
   peopleReady,
   enquiries,
   enquiriesReady,
+  payments,
+  paymentsReady,
   counts,
   countsReady,
 }: {
@@ -142,6 +157,8 @@ export function AdminDesk({
   peopleReady: boolean;
   enquiries: AdminEnquiry[];
   enquiriesReady: boolean;
+  payments: AdminPayment[];
+  paymentsReady: boolean;
   counts: AdminCounts;
   countsReady: boolean;
 }) {
@@ -241,6 +258,7 @@ export function AdminDesk({
           {section === "users" ? (
             <AdminPeople people={people} ready={peopleReady} emptyLabel="No parents yet." />
           ) : null}
+          {section === "payments" ? <AdminPayments payments={payments} ready={paymentsReady} /> : null}
           {section === "enquiries" ? <AdminEnquiries enquiries={enquiries} ready={enquiriesReady} /> : null}
         </div>
       </div>

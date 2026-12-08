@@ -16,6 +16,7 @@ import {
   adminSections,
   type AdminCounts,
   type AdminEnquiry,
+  type AdminPayment,
   type AdminPerson,
 } from "@/lib/admin-path";
 import { getSiteImages } from "@/lib/get-site-images";
@@ -118,6 +119,66 @@ function entriesFromRows(rows: unknown): ContestEntryRow[] {
       },
     ];
   });
+}
+
+type Row = Record<string, unknown>;
+
+function rowsOf(value: unknown): Row[] {
+  return Array.isArray(value) ? value.filter((row): row is Row => Boolean(row) && typeof row === "object") : [];
+}
+
+function str(row: Row | undefined, key: string) {
+  const value = row?.[key];
+  return typeof value === "string" ? value : "";
+}
+
+async function loadPayments(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+): Promise<{ ready: boolean; payments: AdminPayment[] }> {
+  const [paymentResult, entryResult, profileResult, contestResult] = await Promise.all([
+    supabase
+      .from("payments")
+      .select("id, order_id, payment_id, user_id, contest_slug, amount_paise, status, created_at, paid_at")
+      .order("created_at", { ascending: false })
+      .limit(1000),
+    supabase
+      .from("entries")
+      .select("payment_id, participant_name, participant_code")
+      .not("payment_id", "is", null),
+    supabase.rpc("admin_list_profiles", { requested_role: "parent" }),
+    supabase.from("contests").select("slug, name"),
+  ]);
+  if (paymentResult.error) return { ready: false, payments: [] };
+
+  const entryByPayment = new Map(rowsOf(entryResult.data).map((row) => [str(row, "payment_id"), row]));
+  const parentById = new Map(rowsOf(profileResult.data).map((row) => [str(row, "id"), row]));
+  const titleBySlug = new Map(rowsOf(contestResult.data).map((row) => [str(row, "slug"), str(row, "name")]));
+
+  const payments = rowsOf(paymentResult.data).map((row): AdminPayment => {
+    const id = str(row, "id");
+    const entry = entryByPayment.get(id);
+    const parent = parentById.get(str(row, "user_id"));
+    const at = str(row, "paid_at") || str(row, "created_at");
+    const slug = str(row, "contest_slug");
+    return {
+      id,
+      orderId: str(row, "order_id"),
+      paymentId: str(row, "payment_id"),
+      status: row.status === "paid" ? "paid" : "created",
+      amount: (typeof row.amount_paise === "number" ? row.amount_paise : 0) / 100,
+      contestSlug: slug,
+      contestTitle: titleBySlug.get(slug) || slug,
+      parentName: str(parent, "full_name") || "Parent",
+      parentEmail: str(parent, "email"),
+      parentPhone: str(parent, "phone"),
+      childName: str(entry, "participant_name"),
+      participantCode: str(entry, "participant_code"),
+      used: Boolean(entry),
+      at,
+      when: at ? joinedLabel(at, true) : "—",
+    };
+  });
+  return { ready: true, payments };
 }
 
 function announcedFromRows(rows: unknown): string[] {
@@ -226,6 +287,9 @@ async function AdminGate({
       .order("sort_order", { ascending: true })) as typeof contestsResult;
   }
 
+  const paymentData =
+    current === "payments" ? await loadPayments(supabase) : { ready: true, payments: [] as AdminPayment[] };
+
   const countRow = Array.isArray(countsResult?.data) ? countsResult.data[0] : countsResult?.data;
 
   return (
@@ -247,6 +311,8 @@ async function AdminGate({
       people={peopleFromRows(peopleResult?.data, current === "users")}
       enquiriesReady={!enquiryResult?.error}
       enquiries={enquiriesFromRows(enquiryResult?.data)}
+      paymentsReady={paymentData.ready}
+      payments={paymentData.payments}
       countsReady={!countsResult?.error}
       counts={countsResult?.error ? emptyCounts : countsFromRow(countRow)}
     />
