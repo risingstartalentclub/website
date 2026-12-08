@@ -14,6 +14,8 @@ export type EntryState = {
   message: string;
   instruction?: string;
   participantId?: string;
+  /** Unique code from supabase/11-participant-code.sql, e.g. RS00012. */
+  participantCode?: string;
   /** Set when a paid contest needs a payment before this entry can be saved. */
   needsPayment?: boolean;
 } | null;
@@ -23,6 +25,22 @@ const schemaMessage =
 
 const participantIdPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Reads the entry's participant code. Empty before supabase/11-participant-code.sql is run. */
+async function codeFor(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  participantId: string,
+  contestSlug: string,
+) {
+  const { data, error } = await supabase
+    .from("entries")
+    .select("participant_code")
+    .eq("participant_id", participantId)
+    .eq("contest_slug", contestSlug)
+    .maybeSingle();
+  if (error || !data || typeof data.participant_code !== "string") return "";
+  return data.participant_code;
+}
 
 function needsSchema(error: { code?: string; message?: string } | null) {
   if (!error) return false;
@@ -191,7 +209,12 @@ export async function submitEntry(
       if (error.message?.includes("payment")) {
         return { ok: false, needsPayment: true, message: "That payment was already used. Please pay for this child." };
       }
-      return { ok: false, participantId, message: "This child is already entered in this contest." };
+      return {
+        ok: false,
+        participantId,
+        participantCode: await codeFor(supabase, participantId, contestSlug),
+        message: "This child is already entered in this contest.",
+      };
     }
     if (error.code === "42501") {
       return { ok: false, message: "Choose an open contest before submitting." };
@@ -200,14 +223,18 @@ export async function submitEntry(
   }
 
   revalidatePath("/parent-panel");
+  const participantCode = await codeFor(supabase, participantId, contestSlug);
   const instruction =
     contest && "participation_message" in contest && typeof contest.participation_message === "string"
       ? contest.participation_message
       : "";
   return {
     ok: true,
-    message: `${participantName} is entered. You can add another child to this contest.`,
+    message: participantCode
+      ? `${participantName} is entered. Participant code: ${participantCode}. You can add another child to this contest.`
+      : `${participantName} is entered. You can add another child to this contest.`,
     instruction,
     participantId,
+    participantCode,
   };
 }

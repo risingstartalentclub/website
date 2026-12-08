@@ -12,6 +12,7 @@ export type ContestEntryRow = {
   gender: string | null;
   instagramUrl: string | null;
   winner: boolean;
+  participantCode: string;
 };
 
 export function ContestParticipants({
@@ -72,7 +73,7 @@ export function ContestParticipants({
           <table className="w-full min-w-[640px] border-collapse text-left">
             <thead className="bg-surface-container-low">
               <tr>
-                {["Winner", "Participant", "Age", "Boy / Girl", "Instagram"].map((heading) => (
+                {["Winner", "Code", "Participant", "Age", "Boy / Girl", "Instagram"].map((heading) => (
                   <th key={heading} className="font-label-sm text-label-sm px-4 py-3 text-on-surface-variant uppercase">
                     {heading}
                   </th>
@@ -84,6 +85,9 @@ export function ContestParticipants({
                 <tr key={entry.id} className="border-t border-surface-variant/70">
                   <td className="px-4 py-3">
                     <input type="checkbox" name="winnerId" value={entry.id} defaultChecked={entry.winner} aria-label={`Mark ${entry.name} as a winner`} />
+                  </td>
+                  <td className="font-label-md text-label-md px-4 py-3 font-bold whitespace-nowrap text-secondary">
+                    {entry.participantCode || "—"}
                   </td>
                   <td className="font-body-md text-body-md px-4 py-3 font-semibold text-primary">{entry.name}</td>
                   <td className="font-body-sm text-body-sm px-4 py-3 text-on-surface">{entry.age !== null ? entry.age : "—"}</td>

@@ -114,6 +114,7 @@ function entriesFromRows(rows: unknown): ContestEntryRow[] {
         gender: profile?.gender === "boy" || profile?.gender === "girl" ? profile.gender : null,
         instagramUrl: typeof profile?.instagram_url === "string" ? profile.instagram_url : null,
         winner: record.is_winner === true,
+        participantCode: typeof record.participant_code === "string" ? record.participant_code : "",
       },
     ];
   });
@@ -185,7 +186,7 @@ async function AdminGate({
         ? supabase
             .from("entries")
             .select(
-              "id, contest_slug, participant_name, is_winner, participants(full_name, age, gender, instagram_url)",
+              "id, contest_slug, participant_name, is_winner, participant_code, participants(full_name, age, gender, instagram_url)",
             )
             .order("created_at", { ascending: true })
         : Promise.resolve(null),
@@ -201,6 +202,15 @@ async function AdminGate({
 
   if (!viewer.signedIn) redirect("/admin/login");
   if (!viewer.isAdmin) notFound();
+
+  let entryRows = entryResult;
+  if (needsContests && entryRows?.error?.code === "42703") {
+    // supabase/11-participant-code.sql has not been run yet.
+    entryRows = (await supabase
+      .from("entries")
+      .select("id, contest_slug, participant_name, is_winner, participants(full_name, age, gender, instagram_url)")
+      .order("created_at", { ascending: true })) as typeof entryRows;
+  }
 
   let contestsResult = contestResult;
   if (needsContests && contestsResult?.error?.code === "42703") {
@@ -229,8 +239,8 @@ async function AdminGate({
           ? fallbackContests
           : (contestsResult?.data ?? []).map((row) => contestFromRow(row as ContestRow))
       }
-      entriesReady={!entryResult?.error}
-      entries={entriesFromRows(entryResult?.data)}
+      entriesReady={!entryRows?.error}
+      entries={entriesFromRows(entryRows?.data)}
       announcedSlugs={announcedResult?.error ? [] : announcedFromRows(announcedResult?.data)}
       contestSlug={current === "contests" ? contestQuery(contest) : null}
       peopleReady={!peopleResult?.error}

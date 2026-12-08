@@ -40,16 +40,19 @@ function fileName(name: string) {
 export function MyCultureFrame({
   contest,
   savedChildren,
-  registeredIds,
+  registered: registeredList,
   fonts,
 }: {
   contest: FrameContest;
   savedChildren: FrameChild[];
-  registeredIds: string[];
+  /** Children already entered in this contest, with their participant code ("" if none yet). */
+  registered: { participantId: string; code: string }[];
   fonts: { title: string; body: string };
 }) {
   const [children, setChildren] = useState(savedChildren);
-  const [registered, setRegistered] = useState(() => new Set(registeredIds));
+  const [registered, setRegistered] = useState(
+    () => new Map(registeredList.map((item) => [item.participantId, item.code])),
+  );
   const [mode, setMode] = useState<"saved" | "new">(savedChildren.length > 0 ? "saved" : "new");
   const [pickedId, setPickedId] = useState(savedChildren[0]?.id ?? "");
   const [name, setName] = useState("");
@@ -77,6 +80,9 @@ export function MyCultureFrame({
   const frameName = (picked ? picked.fullName : name).trim();
   const frameAge = picked ? String(picked.age) : age;
   const alreadyIn = Boolean(picked && registered.has(picked.id));
+  const frameCode = picked ? (registered.get(picked.id) ?? "") : "";
+  // The code drawn on the image. A ref, so a download right after saving uses the new code.
+  const codeRef = useRef(frameCode);
   const paid = contest.feeAmount > 0;
 
   const draw = useCallback(() => {
@@ -203,20 +209,30 @@ export function MyCultureFrame({
     const ageNumber = parseInt(frameAge, 10);
     const ageText = Number.isFinite(ageNumber) && frameAge !== "" ? `${ageNumber} ${ageNumber === 1 ? "Year" : "Years"}` : "";
     const meta = [ageText, city.trim().slice(0, 18)].filter(Boolean).join("  ·  ");
+    const code = codeRef.current;
+    if (code) {
+      ctx.fillStyle = C.red;
+      ctx.font = `700 44px ${bodyFont}`;
+      ctx.fillText(`Participant Code: ${code}`, W / 2, 1630);
+    } else {
+      ctx.fillStyle = "rgba(74,83,117,.55)";
+      ctx.font = `500 32px ${bodyFont}`;
+      ctx.fillText("Participant code is given after registration", W / 2, 1626);
+    }
     if (meta) {
       ctx.fillStyle = C.ink;
-      ctx.font = `600 40px ${bodyFont}`;
-      ctx.fillText(meta, W / 2, 1640);
+      ctx.font = `600 38px ${bodyFont}`;
+      ctx.fillText(meta, W / 2, 1692);
     }
     ctx.fillStyle = C.soft;
-    ctx.font = `500 34px ${bodyFont}`;
-    ctx.fillText("Proud participant of Rising Star Talent Club", W / 2, 1715);
+    ctx.font = `500 30px ${bodyFont}`;
+    ctx.fillText("Proud participant of Rising Star Talent Club", W / 2, 1748);
     ctx.fillStyle = C.ink;
-    ctx.font = `700 46px ${bodyFont}`;
-    ctx.fillText("@risingstartalentclub", W / 2, 1790);
+    ctx.font = `700 44px ${bodyFont}`;
+    ctx.fillText("@risingstartalentclub", W / 2, 1812);
     ctx.fillStyle = C.gold;
-    ctx.font = `600 32px ${bodyFont}`;
-    ctx.fillText("www.risingstartalentclub.com", W / 2, 1845);
+    ctx.font = `600 30px ${bodyFont}`;
+    ctx.fillText("www.risingstartalentclub.com", W / 2, 1860);
     ["#F08A24", "#FFFFFF", "#138A36"].forEach((color, i) => {
       ctx.fillStyle = color;
       ctx.fillRect(0, H - 30 + i * 10, W, 10);
@@ -227,9 +243,10 @@ export function MyCultureFrame({
 
   // Redraw whenever anything on the frame changes.
   useEffect(() => {
+    codeRef.current = frameCode;
     drawRef.current = draw;
     draw();
-  }, [draw]);
+  }, [draw, frameCode]);
 
   // Logo and web fonts arrive after the first paint; redraw when they do.
   useEffect(() => {
@@ -404,6 +421,7 @@ export function MyCultureFrame({
     setBusy("");
 
     const savedId = result?.participantId;
+    const savedCode = result?.participantCode ?? "";
     const duplicate = !result?.ok && Boolean(savedId);
     if (!result?.ok && !duplicate) {
       say(result?.message ?? "The entry could not be saved. Please try again.", "err");
@@ -412,7 +430,8 @@ export function MyCultureFrame({
 
     const childName = picked?.fullName ?? name.trim();
     if (savedId) {
-      setRegistered((current) => new Set(current).add(savedId));
+      setRegistered((current) => new Map(current).set(savedId, savedCode));
+      codeRef.current = savedCode;
       if (!picked) {
         const child: FrameChild = {
           id: savedId,
@@ -434,8 +453,8 @@ export function MyCultureFrame({
     if (await downloadPng(childName)) {
       say(
         duplicate
-          ? "This child is already registered. Photo saved ✓"
-          : `${childName} is registered ✓ Photo saved. Now share it on your Instagram story!`,
+          ? `This child is already registered${savedCode ? ` (code ${savedCode})` : ""}. Photo saved ✓`
+          : `${childName} is registered ✓${savedCode ? ` Participant code: ${savedCode}.` : ""} Photo saved. Now share it on your Instagram story!`,
         "ok",
       );
     }
@@ -510,7 +529,9 @@ export function MyCultureFrame({
                       />
                       <span>{child.fullName}</span>
                       <span className="text-sm font-medium opacity-80">
-                        {registered.has(child.id) ? "Registered ✓" : `Age ${child.age}`}
+                        {registered.has(child.id)
+                          ? `Registered ✓${registered.get(child.id) ? ` · ${registered.get(child.id)}` : ""}`
+                          : `Age ${child.age}`}
                       </span>
                     </label>
                   );

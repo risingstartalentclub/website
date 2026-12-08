@@ -37,6 +37,7 @@ type PanelEntry = {
   prizeCity: string;
   prizePincode: string;
   prizeState: string;
+  participantCode: string;
 };
 
 function textValue(value: unknown) {
@@ -88,6 +89,7 @@ function panelEntriesFromRows(rows: unknown): PanelEntry[] {
         prizeCity: textValue(record.prize_city),
         prizePincode: textValue(record.prize_pincode),
         prizeState: textValue(record.prize_state),
+        participantCode: textValue(record.participant_code),
       },
     ];
   });
@@ -207,6 +209,15 @@ export async function ParentPanel({
     childRows = [];
   }
   const children = savedChildrenFromRows(childRows);
+
+  // Participant codes come from supabase/11-participant-code.sql; skip them until it is run.
+  const codeResult = await supabase.from("entries").select("id, participant_code").eq("user_id", viewer.id);
+  if (!codeResult.error) {
+    const codes = new Map(
+      (codeResult.data ?? []).map((row) => [String(row.id), typeof row.participant_code === "string" ? row.participant_code : ""]),
+    );
+    entries = entries.map((entry) => ({ ...entry, participantCode: codes.get(entry.id) ?? "" }));
+  }
   const announced = announcedResult.error ? new Set<string>() : announcedSlugs(announcedResult.data);
   const live = applyContestImages(contests, images).filter((contest) => contest.status !== "closed");
   const openSlugs = new Set(live.map((contest) => contest.slug));
@@ -291,7 +302,14 @@ export async function ParentPanel({
                                     {entry.gender === "boy" ? " · Boy" : entry.gender === "girl" ? " · Girl" : ""}
                                   </p>
                                 </div>
-                                <p className="font-label-sm text-label-sm text-secondary">{formatEntryDate(entry.createdAt)}</p>
+                                <div className="sm:text-right">
+                                  {entry.participantCode ? (
+                                    <p className="font-label-md text-label-md font-bold text-[color:var(--rs-maroon)]">
+                                      Code {entry.participantCode}
+                                    </p>
+                                  ) : null}
+                                  <p className="font-label-sm text-label-sm text-secondary">{formatEntryDate(entry.createdAt)}</p>
+                                </div>
                               </div>
                               {decided && entry.isWinner ? (
                                 <p className="font-label-md text-label-md mt-2 font-bold text-primary">This participant won.</p>

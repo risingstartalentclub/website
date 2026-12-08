@@ -128,14 +128,29 @@ async function FrameLoader({ fonts }: { fonts: { title: string; body: string } }
       .eq("parent_id", viewer.id)
       .order("created_at", { ascending: true })) as typeof childResult;
   }
-  const { data: entered } = await supabase
+  let entered = await supabase
     .from("entries")
-    .select("participant_id")
+    .select("participant_id, participant_code")
     .eq("user_id", viewer.id)
     .eq("contest_slug", contest.slug);
+  if (entered.error?.code === "42703") {
+    // supabase/11-participant-code.sql has not been run yet.
+    entered = (await supabase
+      .from("entries")
+      .select("participant_id")
+      .eq("user_id", viewer.id)
+      .eq("contest_slug", contest.slug)) as typeof entered;
+  }
 
-  const registeredIds = (entered ?? []).flatMap((row) =>
-    typeof row.participant_id === "string" ? [row.participant_id] : [],
+  const registered = (entered.data ?? []).flatMap((row: Record<string, unknown>) =>
+    typeof row.participant_id === "string"
+      ? [
+          {
+            participantId: row.participant_id,
+            code: typeof row.participant_code === "string" ? row.participant_code : "",
+          },
+        ]
+      : [],
   );
 
   return (
@@ -148,7 +163,7 @@ async function FrameLoader({ fonts }: { fonts: { title: string; body: string } }
         participationMessage: contest.participationMessage ?? "",
       }}
       savedChildren={childResult.error ? [] : childrenFromRows(childResult.data)}
-      registeredIds={registeredIds}
+      registered={registered}
       fonts={fonts}
     />
   );
