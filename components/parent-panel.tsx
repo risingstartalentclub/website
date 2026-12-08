@@ -3,7 +3,6 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { ClaimPrizeForm } from "@/components/claim-prize-form";
-import { CompetitionsSection } from "@/components/competitions-section";
 import { LogoutButton } from "@/components/logout-button";
 import { OpenEntryForm } from "@/components/open-entry-form";
 import type { SavedChild } from "@/components/participate-modal";
@@ -38,6 +37,9 @@ type PanelEntry = {
   prizePincode: string;
   prizeState: string;
   participantCode: string;
+  /** Rupees paid for this entry; 0 when it was free. */
+  paidAmount: number;
+  paymentRef: string;
 };
 
 function textValue(value: unknown) {
@@ -90,6 +92,8 @@ function panelEntriesFromRows(rows: unknown): PanelEntry[] {
         prizePincode: textValue(record.prize_pincode),
         prizeState: textValue(record.prize_state),
         participantCode: textValue(record.participant_code),
+        paidAmount: 0,
+        paymentRef: "",
       },
     ];
   });
@@ -210,13 +214,33 @@ export async function ParentPanel({
   }
   const children = savedChildrenFromRows(childRows);
 
-  // Participant codes come from supabase/11 and 13 SQL files; skip them until it is run.
-  const codeResult = await supabase.from("entries").select("id, participant_code").eq("user_id", viewer.id);
+  // Codes (supabase/11 and 13) and payments (supabase/9) load separately, so the
+  // panel still works on a database where those files have not been run.
+  const [codeResult, paymentResult] = await Promise.all([
+    supabase.from("entries").select("id, participant_code, payment_id").eq("user_id", viewer.id),
+    supabase.from("payments").select("id, amount_paise, payment_id").eq("user_id", viewer.id).eq("status", "paid"),
+  ]);
   if (!codeResult.error) {
-    const codes = new Map(
-      (codeResult.data ?? []).map((row) => [String(row.id), typeof row.participant_code === "string" ? row.participant_code : ""]),
+    const paymentsById = new Map(
+      (paymentResult.error ? [] : (paymentResult.data ?? [])).map((row) => [
+        String(row.id),
+        { amount: Number(row.amount_paise) / 100, ref: typeof row.payment_id === "string" ? row.payment_id : "" },
+      ]),
     );
-    entries = entries.map((entry) => ({ ...entry, participantCode: codes.get(entry.id) ?? "" }));
+    const extras = new Map(
+      (codeResult.data ?? []).map((row) => {
+        const payment = typeof row.payment_id === "string" ? paymentsById.get(row.payment_id) : undefined;
+        return [
+          String(row.id),
+          {
+            participantCode: typeof row.participant_code === "string" ? row.participant_code : "",
+            paidAmount: payment?.amount ?? 0,
+            paymentRef: payment?.ref ?? "",
+          },
+        ];
+      }),
+    );
+    entries = entries.map((entry) => ({ ...entry, ...extras.get(entry.id) }));
   }
   const announced = announcedResult.error ? new Set<string>() : announcedSlugs(announcedResult.data);
   const live = applyContestImages(contests, images).filter((contest) => contest.status !== "closed");
@@ -231,117 +255,220 @@ export async function ParentPanel({
     participated.set(entry.contestSlug, group);
   }
   const name = profile.full_name || viewer.name || "Parent";
+  const initials =
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part: string) => part[0]?.toUpperCase() ?? "")
+      .join("") || "P";
+  const totalPaid = entries.reduce((sum, entry) => sum + entry.paidAmount, 0);
+  const wins = entries.filter((entry) => entry.isWinner && resultsReady && announced.has(entry.contestSlug)).length;
+  const contestBySlug = new Map(contests.map((contest) => [contest.slug, contest]));
 
   return (
-    <div className="bg-surface-container-low">
-      <section className="w-full pt-space-xl">
-        <div className="mx-auto flex max-w-[1280px] flex-col gap-space-lg px-margin-mobile md:px-margin">
-          <div className="flex flex-col justify-between gap-space-md rounded-xl bg-primary-container p-space-lg text-on-primary md:flex-row md:items-center">
-            <div>
-              <p className="font-label-sm text-label-sm text-tertiary-fixed uppercase">Parent panel</p>
-              <h1 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl">{name}</h1>
-              <p className="font-body-md text-body-md text-surface-container-highest">
+    <div className="min-h-full bg-[color:var(--rs-cream)] text-[color:var(--rs-ink)]">
+      <div className="mx-auto flex max-w-[1180px] flex-col gap-5 px-4 pt-6 pb-12 sm:px-6 lg:px-8">
+        {/* Header */}
+        <section className="overflow-hidden rounded-[22px] bg-[linear-gradient(135deg,#1b2a5c_0%,#24376f_60%,#3a2b5c_100%)] p-4 text-white shadow-[0_18px_40px_-24px_rgba(27,42,92,.8)] sm:p-6">
+          <div className="flex items-center gap-3 sm:gap-4">
+            <div
+              aria-hidden="true"
+              className="grid h-12 w-12 flex-none place-items-center rounded-full bg-[color:var(--rs-gold)] text-lg font-bold sm:h-14 sm:w-14 sm:text-xl"
+            >
+              {initials}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold tracking-[0.14em] text-[#e3c27e] uppercase">Parent panel</p>
+              <h1 className="truncate text-xl leading-tight font-extrabold sm:text-2xl">Hi, {name}</h1>
+              <p className="truncate text-sm text-white/70">
                 {profile.email}
                 {profile.mobile ? ` · ${profile.mobile}` : ""}
               </p>
             </div>
-            <LogoutButton className="font-label-lg text-label-lg rounded-lg bg-surface-container-lowest px-space-lg py-3 text-primary transition-colors hover:bg-surface-container">
-              Log Out
+            <LogoutButton className="flex-none rounded-full border border-white/30 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/10 sm:px-4">
+              Log out
             </LogoutButton>
           </div>
+          <dl className="mt-4 grid grid-cols-4 gap-2 sm:mt-5 sm:gap-3">
+            <Stat label="Children" value={String(children.length)} />
+            <Stat label="Entries" value={String(entries.length)} />
+            <Stat label="Paid" value={rupees(totalPaid)} />
+            <Stat label="Wins" value={String(wins)} />
+          </dl>
+        </section>
 
-          <nav className="flex flex-col gap-2 sm:flex-row" aria-label="Parent panel">
-            <PanelLink href={parentPanelPath} active={view === "live"}>
-              Live Contests
-            </PanelLink>
-            <PanelLink href={`${parentPanelPath}?view=participated`} active={view === "participated"}>
-              Participated{entries.length > 0 ? ` (${entries.length})` : ""}
-            </PanelLink>
-          </nav>
-        </div>
-      </section>
+        {/* Tabs */}
+        <nav
+          aria-label="Parent panel"
+          className="grid grid-cols-2 gap-1 rounded-full border-2 border-[color:var(--rs-line)] bg-white p-1 sm:w-fit sm:min-w-[420px]"
+        >
+          <PanelLink href={parentPanelPath} active={view === "live"}>
+            Live contests <span className="opacity-70">({live.length})</span>
+          </PanelLink>
+          <PanelLink href={`${parentPanelPath}?view=participated`} active={view === "participated"}>
+            My entries <span className="opacity-70">({entries.length})</span>
+          </PanelLink>
+        </nav>
 
-      {view === "live" ? (
-        <CompetitionsSection
-          items={live}
-          signedIn
-          eyebrow="OPEN NOW"
-          heading="Live Contests"
-          intro="Every open contest is listed here. Choose Participate Now to enter one."
-        />
-      ) : (
-        <section className="w-full py-space-xl">
-          <div className="mx-auto max-w-[1280px] px-margin-mobile md:px-margin">
-            <div className="rounded-xl bg-surface-container-lowest p-space-lg shadow-sm">
-              <h2 className="font-headline-md text-headline-md text-primary">Participated</h2>
-              {entries.length > 0 ? (
-                <div className="mt-space-md flex flex-col gap-space-md">
-                  {[...participated.entries()].map(([slug, group]) => (
-                    <section key={slug} className="rounded-lg bg-surface-container-low p-space-md">
-                      <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-                        <h3 className="font-headline-sm text-headline-sm text-primary">{group[0]?.contestTitle}</h3>
-                        {openSlugs.has(slug) ? (
-                          <Link
-                            href={contestEntryPath(slug, entryPageBySlug.get(slug))}
-                            className="font-label-md text-label-md w-fit rounded-lg bg-primary-container px-4 py-2 font-bold text-on-primary"
-                          >
-                            Add another child
-                          </Link>
+        {view === "live" ? (
+          live.length > 0 ? (
+            <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+              {live.map((contest) => {
+                const enteredCount = participated.get(contest.slug)?.length ?? 0;
+                const free = !(Number(contest.entryFee ?? 0) > 0);
+                return (
+                  <li
+                    key={contest.slug}
+                    className="flex gap-3 rounded-[18px] border-2 border-[color:var(--rs-line)] bg-white p-3 transition-shadow hover:shadow-[0_12px_30px_-18px_rgba(27,42,92,.5)]"
+                  >
+                    {contest.image ? (
+                      <img
+                        src={contest.image}
+                        alt=""
+                        className="h-[104px] w-[88px] flex-none rounded-xl object-cover sm:h-[120px] sm:w-[100px]"
+                      />
+                    ) : (
+                      <div className="h-[104px] w-[88px] flex-none rounded-xl bg-[color:var(--rs-tint)] sm:h-[120px] sm:w-[100px]" />
+                    )}
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <h2 className="line-clamp-2 text-base leading-snug font-bold">{contest.title}</h2>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs font-semibold">
+                        <span
+                          className={`rounded-full px-2 py-0.5 ${free ? "bg-[#e6f4ea] text-[color:var(--rs-ok)]" : "bg-[color:var(--rs-maroon)] text-white"}`}
+                        >
+                          {free ? "Free" : contest.fee}
+                        </span>
+                        {contest.categoryLabel ? (
+                          <span className="rounded-full bg-[color:var(--rs-tint)] px-2 py-0.5 text-[color:var(--rs-gold)]">
+                            Age {contest.categoryLabel}
+                          </span>
+                        ) : null}
+                        {enteredCount > 0 ? (
+                          <span className="rounded-full bg-[color:var(--rs-ink)] px-2 py-0.5 text-white">
+                            Entered ×{enteredCount}
+                          </span>
                         ) : null}
                       </div>
-                      <ul className="mt-space-sm flex flex-col gap-space-sm">
-                        {group.map((entry) => {
-                          const decided = resultsReady && announced.has(entry.contestSlug);
-                          return (
-                            <li key={entry.id} className="rounded-lg bg-surface-container-lowest p-space-md">
-                              <div className="flex flex-col justify-between gap-1 sm:flex-row sm:items-center">
-                                <div>
-                                  <p className="font-body-md text-body-md font-semibold text-primary">{entry.participantName}</p>
-                                  <p className="font-body-sm text-body-sm text-on-surface-variant">
-                                    {entry.age !== null ? `Age ${entry.age}` : "Entered"}
-                                    {entry.gender === "boy" ? " · Boy" : entry.gender === "girl" ? " · Girl" : ""}
-                                  </p>
-                                </div>
-                                <div className="sm:text-right">
-                                  {entry.participantCode ? (
-                                    <p className="font-label-md text-label-md font-bold text-[color:var(--rs-maroon)]">
-                                      Code {entry.participantCode}
-                                    </p>
-                                  ) : null}
-                                  <p className="font-label-sm text-label-sm text-secondary">{formatEntryDate(entry.createdAt)}</p>
-                                </div>
-                              </div>
-                              {decided && entry.isWinner ? (
-                                <p className="font-label-md text-label-md mt-2 font-bold text-primary">This participant won.</p>
-                              ) : null}
-                              {decided && !entry.isWinner ? (
-                                <p className="font-label-md text-label-md mt-2 text-on-surface-variant">Better luck next time.</p>
-                              ) : null}
-                              {decided && entry.isWinner ? (
-                                <ClaimPrizeForm
-                                  entryId={entry.id}
-                                  address={entry.prizeAddress}
-                                  city={entry.prizeCity}
-                                  pincode={entry.prizePincode}
-                                  state={entry.prizeState}
-                                />
-                              ) : null}
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </section>
-                  ))}
-                </div>
-              ) : (
-                <p className="font-body-md text-body-md mt-space-md text-on-surface-variant">
-                  You have not entered a contest yet. Open Live Contests and choose Participate Now.
-                </p>
-              )}
-            </div>
+                      {contest.deadline ? (
+                        <p className="mt-1 text-xs text-[color:var(--rs-soft)]">Last date {contest.deadline}</p>
+                      ) : null}
+                      <Link
+                        href={contestEntryPath(contest.slug, contest.entryPage)}
+                        className="mt-auto inline-flex min-h-10 items-center justify-center rounded-full bg-[color:var(--rs-maroon)] px-4 text-sm font-bold text-white transition-opacity hover:opacity-90"
+                      >
+                        {enteredCount > 0 ? "Add another child" : "Participate now"}
+                      </Link>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <EmptyCard text="No contests are open right now. New contests appear here as soon as they open." />
+          )
+        ) : entries.length > 0 ? (
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {[...participated.entries()].map(([slug, group]) => {
+              const contest = contestBySlug.get(slug);
+              const open = openSlugs.has(slug);
+              const entryPage = entryPageBySlug.get(slug) ?? "";
+              return (
+                <section key={slug} className="rounded-[18px] border-2 border-[color:var(--rs-line)] bg-white p-3 sm:p-4">
+                  <header className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h2 className="text-base leading-snug font-bold sm:text-lg">{group[0]?.contestTitle}</h2>
+                      <p className="text-xs text-[color:var(--rs-soft)]">
+                        {group.length} {group.length === 1 ? "child" : "children"} entered
+                        {contest?.deadline ? ` · Last date ${contest.deadline}` : ""}
+                      </p>
+                    </div>
+                    {open ? (
+                      <Link
+                        href={contestEntryPath(slug, entryPage)}
+                        className="flex-none rounded-full border-2 border-[color:var(--rs-ink)] px-3 py-1.5 text-xs font-bold whitespace-nowrap"
+                      >
+                        + Add child
+                      </Link>
+                    ) : null}
+                  </header>
+                  <ul className="mt-3 flex flex-col gap-2">
+                    {group.map((entry) => {
+                      const decided = resultsReady && announced.has(entry.contestSlug);
+                      return (
+                        <li key={entry.id} className="rounded-xl bg-[color:var(--rs-tint)] p-3">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="truncate font-semibold">{entry.participantName}</p>
+                              <p className="text-xs text-[color:var(--rs-soft)]">
+                                {entry.age !== null ? `Age ${entry.age}` : "Entered"}
+                                {entry.gender === "boy" ? " · Boy" : entry.gender === "girl" ? " · Girl" : ""}
+                                {entry.createdAt ? ` · ${formatEntryDate(entry.createdAt)}` : ""}
+                              </p>
+                            </div>
+                            {entry.participantCode ? (
+                              <span className="flex-none rounded-lg bg-[color:var(--rs-ink)] px-2 py-1 font-mono text-xs font-bold tracking-wide text-white">
+                                {entry.participantCode}
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+                            {entry.paidAmount > 0 ? (
+                              <span
+                                className="rounded-full bg-white px-2 py-0.5 text-[color:var(--rs-ok)]"
+                                title={entry.paymentRef ? `Razorpay payment ${entry.paymentRef}` : undefined}
+                              >
+                                Paid {rupees(entry.paidAmount)} ✓
+                              </span>
+                            ) : (
+                              <span className="rounded-full bg-white px-2 py-0.5 text-[color:var(--rs-soft)]">Free entry</span>
+                            )}
+                            {decided ? (
+                              entry.isWinner ? (
+                                <span className="rounded-full bg-[color:var(--rs-gold)] px-2 py-0.5 text-white">Winner 🏆</span>
+                              ) : (
+                                <span className="rounded-full bg-white px-2 py-0.5 text-[color:var(--rs-soft)]">
+                                  Not selected this time
+                                </span>
+                              )
+                            ) : (
+                              <span className="rounded-full bg-white px-2 py-0.5 text-[color:var(--rs-gold)]">Results soon</span>
+                            )}
+                            {entryPage && open ? (
+                              <Link href={entryPage} className="ml-auto text-[color:var(--rs-maroon)] underline underline-offset-2">
+                                Download photo again
+                              </Link>
+                            ) : null}
+                          </div>
+                          {entry.paymentRef ? (
+                            <p className="mt-1 truncate text-[11px] text-[color:var(--rs-soft)]">Payment ID {entry.paymentRef}</p>
+                          ) : null}
+                          {decided && entry.isWinner ? (
+                            <details className="mt-2" open={!entry.prizeAddress}>
+                              <summary className="cursor-pointer text-sm font-bold text-[color:var(--rs-maroon)]">
+                                {entry.prizeAddress ? "Prize address saved · edit" : "Claim your prize"}
+                              </summary>
+                              <ClaimPrizeForm
+                                entryId={entry.id}
+                                address={entry.prizeAddress}
+                                city={entry.prizeCity}
+                                pincode={entry.prizePincode}
+                                state={entry.prizeState}
+                              />
+                            </details>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              );
+            })}
           </div>
-        </section>
-      )}
+        ) : (
+          <EmptyCard text="You have not entered a contest yet. Open Live contests and choose Participate now." />
+        )}
+      </div>
 
       {opening ? (
         <OpenEntryForm
@@ -362,6 +489,27 @@ export async function ParentPanel({
   );
 }
 
+function rupees(amount: number) {
+  return `₹${Number.isInteger(amount) ? amount : amount.toFixed(2)}`;
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-2xl bg-white/10 px-2 py-2 text-center sm:px-3 sm:py-3 sm:text-left">
+      <dt className="text-[10px] font-semibold tracking-wider text-white/70 uppercase sm:text-xs">{label}</dt>
+      <dd className="truncate text-lg font-extrabold sm:text-2xl">{value}</dd>
+    </div>
+  );
+}
+
+function EmptyCard({ text }: { text: string }) {
+  return (
+    <p className="rounded-[18px] border-2 border-dashed border-[color:var(--rs-line)] bg-white p-6 text-center text-[color:var(--rs-soft)]">
+      {text}
+    </p>
+  );
+}
+
 function PanelLink({
   href,
   active,
@@ -375,11 +523,9 @@ function PanelLink({
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className={
-        active
-          ? "font-label-lg text-label-lg rounded-lg bg-primary-container px-space-lg py-3 text-center font-bold text-on-primary"
-          : "font-label-lg text-label-lg rounded-lg bg-surface-container-lowest px-space-lg py-3 text-center font-bold text-primary shadow-sm transition-colors hover:bg-surface-container"
-      }
+      className={`flex min-h-11 items-center justify-center gap-1 rounded-full px-4 text-sm font-bold transition-colors ${
+        active ? "bg-[color:var(--rs-ink)] text-white" : "text-[color:var(--rs-ink)] hover:bg-[color:var(--rs-tint)]"
+      }`}
     >
       {children}
     </Link>
@@ -388,11 +534,11 @@ function PanelLink({
 
 function Notice({ title, body }: { title: string; body: string }) {
   return (
-    <section className="w-full bg-surface-container-low py-space-xl">
+    <section className="w-full bg-[color:var(--rs-cream)] py-space-xl">
       <div className="mx-auto max-w-xl px-margin-mobile md:px-margin">
-        <div className="rounded-xl bg-surface-container-lowest p-space-lg shadow-sm">
-          <h1 className="font-headline-md text-headline-md text-primary">{title}</h1>
-          <p className="font-body-md text-body-md mt-2 text-on-surface-variant">{body}</p>
+        <div className="rs-panel">
+          <h1 className="text-xl font-bold">{title}</h1>
+          <p className="text-[color:var(--rs-soft)]">{body}</p>
         </div>
       </div>
     </section>

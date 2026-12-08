@@ -23,6 +23,16 @@ type FrameContest = {
 
 type Message = { text: string; kind: "" | "ok" | "err" };
 
+type Success = {
+  childName: string;
+  code: string;
+  /** Rupees paid in this visit; 0 when free or already registered. */
+  paidAmount: number;
+  alreadyRegistered: boolean;
+  url: string;
+  file: File;
+};
+
 const W = 1080;
 const H = 1920;
 const BOX = { x: 120, y: 520, w: 840, h: 980, r: 44 };
@@ -68,6 +78,10 @@ export function MyCultureFrame({
   const [message, setMessage] = useState<Message>({ text: "", kind: "" });
   const [finished, setFinished] = useState(false);
   const [shareFile, setShareFile] = useState<File | null>(null);
+  const [success, setSuccess] = useState<Success | null>(null);
+  // Phones: the page scrolls over the preview until the parent taps "Move photo".
+  const [adjusting, setAdjusting] = useState(false);
+  const topRef = useRef<HTMLDivElement>(null);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -271,7 +285,8 @@ export function MyCultureFrame({
     const canvas = canvasRef.current;
     if (!canvas) return;
     const onWheel = (event: WheelEvent) => {
-      if (!photo) return;
+      // Let the page scroll; zoom only in Move mode or with a trackpad pinch (ctrlKey).
+      if (!photo || (!adjusting && !event.ctrlKey)) return;
       event.preventDefault();
       const next = Math.max(1, Math.min(3, zoomRef.current - event.deltaY * 0.0015));
       zoomRef.current = next;
@@ -280,7 +295,14 @@ export function MyCultureFrame({
     };
     canvas.addEventListener("wheel", onWheel, { passive: false });
     return () => canvas.removeEventListener("wheel", onWheel);
-  }, [draw, photo]);
+  }, [adjusting, draw, photo]);
+
+  // Free the framed image when the congratulations screen goes away.
+  useEffect(() => {
+    if (!success) return;
+    topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    return () => URL.revokeObjectURL(success.url);
+  }, [success]);
 
   function say(text: string, kind: Message["kind"] = "") {
     setMessage({ text, kind });
@@ -337,28 +359,31 @@ export function MyCultureFrame({
     return !Object.values(next).some(Boolean);
   }
 
-  async function downloadPng(childName: string) {
-    draw();
-    const canvas = canvasRef.current;
-    if (!canvas) return false;
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-    if (!blob) {
-      say("The download did not work. Please try again.", "err");
-      return false;
-    }
-    const name = fileName(childName);
+  function saveFile(file: File, url: string) {
     const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = name;
+    link.href = url;
+    link.download = file.name;
     document.body.appendChild(link);
     link.click();
     link.remove();
-    setTimeout(() => URL.revokeObjectURL(link.href), 4000);
-    const file = new File([blob], name, { type: "image/png" });
-    if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
-      setShareFile(file);
+  }
+
+  /** Renders the framed PNG, downloads it, and returns it for the congratulations screen. */
+  async function downloadPng(childName: string) {
+    draw();
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (!blob) {
+      say("The download did not work. Please try again.", "err");
+      return null;
     }
-    return true;
+    const file = new File([blob], fileName(childName), { type: "image/png" });
+    const url = URL.createObjectURL(file);
+    saveFile(file, url);
+    const canShare = typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
+    setShareFile(canShare ? file : null);
+    return { file, url };
   }
 
   async function onDownload() {
@@ -372,7 +397,18 @@ export function MyCultureFrame({
     }
 
     if (alreadyIn && picked) {
-      if (await downloadPng(picked.fullName)) say("Photo saved ✓ Now share it on your Instagram story!", "ok");
+      const png = await downloadPng(picked.fullName);
+      if (png) {
+        say("");
+        setAdjusting(false);
+        setSuccess({
+          childName: picked.fullName,
+          code: registered.get(picked.id) ?? "",
+          paidAmount: 0,
+          alreadyRegistered: true,
+          ...png,
+        });
+      }
       return;
     }
 
@@ -450,14 +486,27 @@ export function MyCultureFrame({
       }
     }
     setFinished(true);
-    if (await downloadPng(childName)) {
-      say(
-        duplicate
-          ? `This child is already registered${savedCode ? ` (code ${savedCode})` : ""}. Photo saved ✓`
-          : `${childName} is registered ✓${savedCode ? ` Participant code: ${savedCode}.` : ""} Photo saved. Now share it on your Instagram story!`,
-        "ok",
-      );
+    const png = await downloadPng(childName);
+    if (png) {
+      say("");
+      setAdjusting(false);
+      setSuccess({
+        childName,
+        code: savedCode,
+        paidAmount: duplicate ? 0 : orderId ? contest.feeAmount : 0,
+        alreadyRegistered: duplicate,
+        ...png,
+      });
+    } else {
+      say(`${childName} is registered ✓ but the photo did not download. Tap the button to try again.`, "err");
     }
+  }
+
+  function anotherChild() {
+    setSuccess(null);
+    startAgain();
+    setMode("new");
+    setCity("");
   }
 
   async function onShare() {
@@ -470,6 +519,8 @@ export function MyCultureFrame({
   }
 
   function startAgain() {
+    setSuccess(null);
+    setAdjusting(false);
     setPhoto(null);
     if (fileRef.current) fileRef.current.value = "";
     offset.current = { x: 0, y: 0 };
@@ -500,7 +551,23 @@ export function MyCultureFrame({
             : "Register & download";
 
   return (
-    <div className="mx-auto grid max-w-[1180px] grid-cols-1 gap-5 px-4 pt-4 pb-12 sm:px-[max(4vw,16px)] min-[860px]:grid-cols-[minmax(0,420px)_minmax(0,1fr)] min-[860px]:gap-x-7 min-[860px]:gap-y-0">
+    <div ref={topRef} className="scroll-mt-20">
+    {success ? (
+      <Congratulations
+        success={success}
+        contest={contest}
+        titleFont={fonts.title}
+        canShare={Boolean(shareFile)}
+        onDownloadAgain={() => saveFile(success.file, success.url)}
+        onShare={onShare}
+        onChangePhoto={() => setSuccess(null)}
+        onAnotherChild={anotherChild}
+      />
+    ) : null}
+    <div
+      hidden={Boolean(success)}
+      className="mx-auto grid max-w-[1180px] grid-cols-1 gap-5 px-4 pt-4 pb-12 sm:px-[max(4vw,16px)] min-[860px]:grid-cols-[minmax(0,420px)_minmax(0,1fr)] min-[860px]:gap-x-7 min-[860px]:gap-y-0"
+    >
       {/* Steps 1 and 2 */}
       <section
         className="rs-panel min-[860px]:col-start-1 min-[860px]:row-start-1 min-[860px]:rounded-b-none min-[860px]:border-b-0 min-[860px]:pb-2"
@@ -518,7 +585,7 @@ export function MyCultureFrame({
                 {children.map((child) => {
                   const selected = child.id === pickedId;
                   return (
-                    <label key={child.id} className="rs-choice !justify-between text-left" data-selected={selected}>
+                    <label key={child.id} className="rs-choice !flex-col !items-start !gap-0 text-left" data-selected={selected}>
                       <input
                         type="radio"
                         name="frame-child"
@@ -528,7 +595,7 @@ export function MyCultureFrame({
                         className="sr-only"
                       />
                       <span>{child.fullName}</span>
-                      <span className="text-sm font-medium opacity-80">
+                      <span className="text-xs font-medium opacity-80">
                         {registered.has(child.id)
                           ? `Registered ✓${registered.get(child.id) ? ` · ${registered.get(child.id)}` : ""}`
                           : `Age ${child.age}`}
@@ -727,7 +794,10 @@ export function MyCultureFrame({
               }}
             />
           </div>
-          <p className="rs-hint">Drag the photo in the preview to position it.</p>
+          <p className="rs-hint">
+            To position the photo, tap <b>Move photo</b> under the preview and drag it. On a computer you can drag it
+            straight away.
+          </p>
         </div>
       </section>
 
@@ -742,13 +812,19 @@ export function MyCultureFrame({
           height={H}
           role="img"
           aria-label="Framed photo preview"
-          className={`aspect-[9/16] h-auto w-[min(100%,440px,calc(72dvh*9/16))] touch-none rounded-[18px] bg-[color:var(--rs-cream)] shadow-[0_18px_40px_-18px_rgba(27,42,92,.45)] ${
-            photo ? "cursor-grab active:cursor-grabbing" : ""
-          }`}
+          className={`aspect-[9/16] h-auto w-[min(100%,440px,calc(72dvh*9/16))] rounded-[18px] bg-[color:var(--rs-cream)] shadow-[0_18px_40px_-18px_rgba(27,42,92,.45)] transition-shadow ${
+            adjusting ? "touch-none outline-4 outline-offset-4 outline-[color:var(--rs-gold)] outline-dashed" : "touch-pan-y"
+          } ${photo ? "cursor-grab active:cursor-grabbing" : ""}`}
           onPointerDown={(event) => {
             if (!photo) return;
+            // A finger scrolls the page unless the parent turned on Move photo.
+            if (event.pointerType === "touch" && !adjusting) return;
             drag.current = { x: event.clientX, y: event.clientY };
-            event.currentTarget.setPointerCapture(event.pointerId);
+            try {
+              event.currentTarget.setPointerCapture(event.pointerId);
+            } catch {
+              // Some browsers refuse capture for synthetic or ended pointers; dragging still works.
+            }
           }}
           onPointerMove={(event) => {
             if (!drag.current) return;
@@ -765,7 +841,19 @@ export function MyCultureFrame({
             drag.current = null;
           }}
         />
-        <p className="m-0 text-center text-[13px] text-[color:var(--rs-soft)]">Instagram story size (1080 × 1920)</p>
+        {photo ? (
+          <button
+            type="button"
+            className={`rs-btn rs-btn-ghost !min-h-11 w-auto px-6 !text-[15px] ${adjusting ? "!border-[color:var(--rs-gold)] !bg-[color:var(--rs-gold)] !text-white" : ""}`}
+            aria-pressed={adjusting}
+            onClick={() => setAdjusting((value) => !value)}
+          >
+            {adjusting ? "Done moving" : "Move photo"}
+          </button>
+        ) : null}
+        <p className="m-0 text-center text-[13px] text-[color:var(--rs-soft)]">
+          {adjusting ? "Drag the photo to position it, then tap Done moving." : "Instagram story size (1080 × 1920)"}
+        </p>
       </section>
 
       {/* Step 3 */}
@@ -814,5 +902,113 @@ export function MyCultureFrame({
         </div>
       </section>
     </div>
+    </div>
+  );
+}
+
+function Congratulations({
+  success,
+  contest,
+  titleFont,
+  canShare,
+  onDownloadAgain,
+  onShare,
+  onChangePhoto,
+  onAnotherChild,
+}: {
+  success: Success;
+  contest: FrameContest;
+  titleFont: string;
+  canShare: boolean;
+  onDownloadAgain: () => void;
+  onShare: () => void;
+  onChangePhoto: () => void;
+  onAnotherChild: () => void;
+}) {
+  return (
+    <section
+      className="mx-auto grid max-w-[980px] grid-cols-1 items-start gap-5 px-4 pt-2 pb-12 sm:px-[max(4vw,16px)] md:grid-cols-[minmax(0,1fr)_minmax(0,340px)] md:gap-x-8"
+      aria-labelledby="mc-congrats-title"
+    >
+      <div className="text-center md:col-span-2">
+        <p className="text-4xl" aria-hidden="true">
+          🎉
+        </p>
+        <h2
+          id="mc-congrats-title"
+          className="mt-1 text-[clamp(30px,5vw,44px)] leading-tight font-extrabold italic"
+          style={{ fontFamily: titleFont }}
+        >
+          {success.alreadyRegistered ? "Your photo is ready!" : "Congratulations!"}
+        </h2>
+        <p className="mt-1 text-[color:var(--rs-soft)]">
+          <b className="text-[color:var(--rs-ink)]">{success.childName}</b>
+          {success.alreadyRegistered ? " is registered for " : " is now registered for "}
+          <b className="text-[color:var(--rs-ink)]">{contest.title}</b>.
+        </p>
+      </div>
+
+      <div className="rs-panel order-2 md:order-1">
+
+        <div className="grid grid-cols-2 gap-3">
+          {success.code ? (
+            <div className="rounded-2xl bg-[color:var(--rs-ink)] px-4 py-3 text-white">
+              <p className="text-xs tracking-wider uppercase opacity-75">Participant code</p>
+              <p className="text-lg font-bold tracking-wide sm:text-2xl">{success.code}</p>
+            </div>
+          ) : null}
+          <div className="rounded-2xl bg-[color:var(--rs-tint)] px-4 py-3">
+            <p className="text-xs tracking-wider text-[color:var(--rs-soft)] uppercase">
+              {success.paidAmount > 0 ? "Payment received" : "Entry"}
+            </p>
+            <p className="text-lg font-bold text-[color:var(--rs-ink)] sm:text-2xl">
+              {success.paidAmount > 0 ? `${rupees(success.paidAmount)} ✓` : success.alreadyRegistered ? "Registered ✓" : "Free ✓"}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <button type="button" className="rs-btn" onClick={onDownloadAgain}>
+            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 3v12" />
+              <path d="M7 10l5 5 5-5" />
+              <path d="M5 21h14" />
+            </svg>
+            Download again
+          </button>
+          {canShare ? (
+            <button type="button" className="rs-btn rs-btn-ghost" onClick={onShare}>
+              Share to Instagram story
+            </button>
+          ) : null}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <button type="button" className="rs-btn rs-btn-ghost" onClick={onChangePhoto}>
+              Change photo
+            </button>
+            <button type="button" className="rs-btn rs-btn-ghost" onClick={onAnotherChild}>
+              Add another child
+            </button>
+          </div>
+          <a href="/parent-panel?view=participated" className="text-center text-sm font-semibold text-[color:var(--rs-gold)] underline underline-offset-4">
+            See all my entries
+          </a>
+        </div>
+
+        <div className="rs-note">
+          <b>Next:</b> post the photo on your Instagram story, tag <b>@risingstartalentclub</b> and follow us. Your entry is
+          complete only after you do this.
+          {contest.participationMessage ? <p className="mt-2 whitespace-pre-wrap">{contest.participationMessage}</p> : null}
+        </div>
+      </div>
+
+      <figure className="order-1 m-0 flex flex-col items-center gap-2 md:order-2">
+        <img
+          src={success.url}
+          alt={`Framed photo of ${success.childName}`}
+          className="aspect-[9/16] w-[min(52vw,240px)] rounded-[18px] shadow-[0_18px_40px_-18px_rgba(27,42,92,.45)] md:w-full"
+        />
+        <figcaption className="text-center text-[13px] text-[color:var(--rs-soft)]">Saved to your downloads</figcaption>
+      </figure>
+    </section>
   );
 }
