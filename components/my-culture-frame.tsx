@@ -381,7 +381,7 @@ export function MyCultureFrame({
             age: ageError(age) ?? undefined,
             gender: genderError(gender) ?? undefined,
             city: cityError(city, true) ?? undefined,
-            instagram: instagramError(instagram, true) ?? undefined,
+            instagram: instagramError(instagram) ?? undefined,
           }
         : {
             child: picked ? undefined : "Choose a child.",
@@ -756,7 +756,7 @@ export function MyCultureFrame({
                 {errors.gender ? <p className="rs-error">{errors.gender}</p> : null}
               </fieldset>
               <label className="rs-label" htmlFor="mc-instagram">
-                Instagram profile link
+                Instagram profile link <span className="font-normal opacity-70">(optional)</span>
               </label>
               <input
                 id="mc-instagram"

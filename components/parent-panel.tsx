@@ -53,14 +53,14 @@ function savedChildrenFromRows(rows: unknown): SavedChild[] {
     const record = row as Record<string, unknown>;
     if (typeof record.id !== "string" || typeof record.full_name !== "string") return [];
     if (record.gender !== "boy" && record.gender !== "girl") return [];
-    if (typeof record.age !== "number" || typeof record.instagram_url !== "string") return [];
+    if (typeof record.age !== "number") return [];
     return [
       {
         id: record.id,
         fullName: record.full_name,
         age: record.age,
         gender: record.gender,
-        instagramUrl: record.instagram_url,
+        instagramUrl: typeof record.instagram_url === "string" ? record.instagram_url : "",
         city: typeof record.city === "string" ? record.city : undefined,
       },
     ];

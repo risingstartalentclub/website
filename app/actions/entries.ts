@@ -168,7 +168,7 @@ export async function submitEntry(
     if (invalidAge) return { ok: false, message: invalidAge };
     const invalidGender = genderError(gender);
     if (invalidGender) return { ok: false, message: invalidGender };
-    const invalidInstagram = instagramError(instagramUrl, true);
+    const invalidInstagram = instagramError(instagramUrl);
     if (invalidInstagram) return { ok: false, message: invalidInstagram };
 
     const { data: created, error: createError } = await supabase
@@ -178,12 +178,17 @@ export async function submitEntry(
         full_name: fullName,
         age: Number(age),
         gender,
-        instagram_url: instagramUrl,
+        instagram_url: instagramUrl || null,
         ...(city ? { city } : {}),
       })
       .select("id, full_name")
       .single();
     if (needsSchema(createError)) return { ok: false, message: schemaMessage };
+    if (createError && !instagramUrl && (createError.code === "23502" || createError.code === "42501")) {
+      // Instagram is still required in the database: supabase/15-optional-instagram.sql has not been run.
+      console.error("Optional Instagram needs supabase/15-optional-instagram.sql", createError.code);
+      return { ok: false, message: "Please add an Instagram profile link for now." };
+    }
     if (createError || !created) {
       return { ok: false, message: "We could not save this child. Please try again in a moment." };
     }

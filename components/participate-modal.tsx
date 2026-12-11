@@ -98,7 +98,7 @@ function EntryRound({
         fullName: fullName.length < 2 || fullName.length > 120 ? "Enter the full name for the certificate." : undefined,
         age: ageError(String(data.get("age") ?? "")) ?? undefined,
         gender: genderError(String(data.get("gender") ?? "")) ?? undefined,
-        instagram: instagramError(String(data.get("instagramUrl") ?? ""), true) ?? undefined,
+        instagram: instagramError(String(data.get("instagramUrl") ?? "")) ?? undefined,
         city: cityError(String(data.get("city") ?? "")) ?? undefined,
       };
       setFieldErrors(next);
@@ -260,12 +260,11 @@ function EntryRound({
             {fieldErrors.gender ? <p className="rs-error">{fieldErrors.gender}</p> : null}
           </fieldset>
           <label className="rs-label" htmlFor={`${contest.slug}-instagram`}>
-            Instagram profile URL
+            Instagram profile URL <span className="font-normal opacity-70">(optional)</span>
           </label>
           <input
             id={`${contest.slug}-instagram`}
             name="instagramUrl"
-            required
             type="url"
             placeholder="https://instagram.com/name"
             maxLength={300}
