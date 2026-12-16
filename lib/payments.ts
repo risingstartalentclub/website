@@ -39,15 +39,17 @@ export async function findUnusedPayment(
 }
 
 /**
- * Checks this parent's recent unpaid orders at Razorpay and marks any that were
- * actually paid. Covers a closed tab between payment and verification.
+ * Checks this parent's unpaid orders from the last 7 days at Razorpay and marks
+ * any that were actually paid. Covers a tab that closed between payment and
+ * verification (common when a phone switches to a UPI app), so a parent who
+ * comes back days later reuses that payment instead of paying twice.
  */
 export async function recoverPaidOrders(
   service: SupabaseClient,
   userId: string,
   contestSlug: string,
 ) {
-  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
   const { data: pending } = await service
     .from("payments")
     .select("id, order_id")
@@ -56,7 +58,7 @@ export async function recoverPaidOrders(
     .eq("status", "created")
     .gte("created_at", since)
     .order("created_at", { ascending: false })
-    .limit(3);
+    .limit(5);
 
   for (const row of pending ?? []) {
     try {
