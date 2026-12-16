@@ -103,7 +103,7 @@ export function MyCultureFrame({
   const [message, setMessage] = useState<Message>(() =>
     startChild
       ? {
-          text: `${startChild.fullName}'s photo was not saved yet. Add the photo once more and download it — next time it downloads straight from your parent panel.`,
+          text: `Add ${startChild.fullName}'s photo below to make the poster. Your entry is already registered — tap Download and the poster is also saved to your parent panel.`,
           kind: "",
         }
       : { text: "", kind: "" },

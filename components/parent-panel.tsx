@@ -6,6 +6,7 @@ import { ClaimPrizeForm } from "@/components/claim-prize-form";
 import { LogoutButton } from "@/components/logout-button";
 import { OpenEntryForm } from "@/components/open-entry-form";
 import type { SavedChild } from "@/components/participate-modal";
+import { entryPhotoBucket } from "@/lib/entry-photos";
 import { getContests } from "@/lib/get-contests";
 import { getSiteImages } from "@/lib/get-site-images";
 import { contestEntryPath, parentEntryPath, parentPanelPath } from "@/lib/parent-panel";
@@ -40,6 +41,9 @@ type PanelEntry = {
   /** Rupees paid for this entry; 0 when it was free. */
   paidAmount: number;
   paymentRef: string;
+  participantId: string;
+  /** True when the framed photo is saved in the entry-photos bucket. */
+  hasPhoto: boolean;
 };
 
 function textValue(value: unknown) {
@@ -94,6 +98,8 @@ function panelEntriesFromRows(rows: unknown): PanelEntry[] {
         participantCode: textValue(record.participant_code),
         paidAmount: 0,
         paymentRef: "",
+        participantId: "",
+        hasPhoto: false,
       },
     ];
   });
@@ -217,7 +223,7 @@ export async function ParentPanel({
   // Codes (supabase/11 and 13) and payments (supabase/9) load separately, so the
   // panel still works on a database where those files have not been run.
   const [codeResult, paymentResult] = await Promise.all([
-    supabase.from("entries").select("id, participant_code, payment_id").eq("user_id", viewer.id),
+    supabase.from("entries").select("id, participant_code, payment_id, participant_id").eq("user_id", viewer.id),
     supabase.from("payments").select("id, amount_paise, payment_id").eq("user_id", viewer.id).eq("status", "paid"),
   ]);
   if (!codeResult.error) {
@@ -236,6 +242,7 @@ export async function ParentPanel({
             participantCode: typeof row.participant_code === "string" ? row.participant_code : "",
             paidAmount: payment?.amount ?? 0,
             paymentRef: payment?.ref ?? "",
+            participantId: typeof row.participant_id === "string" ? row.participant_id : "",
           },
         ];
       }),
@@ -248,6 +255,20 @@ export async function ParentPanel({
   const opening = requestedSlug ? live.find((contest) => contest.slug === requestedSlug) : undefined;
   if (opening?.entryPage) redirect(opening.entryPage);
   const entryPageBySlug = new Map(live.map((contest) => [contest.slug, contest.entryPage ?? ""]));
+
+  // Which entries already have their framed photo saved (supabase/14-entry-photos.sql).
+  const photoSlugs = [...new Set(entries.map((entry) => entry.contestSlug))].filter((slug) => entryPageBySlug.get(slug));
+  const savedPhotos = new Set<string>();
+  await Promise.all(
+    photoSlugs.map(async (slug) => {
+      const { data } = await supabase.storage.from(entryPhotoBucket).list(`${viewer.id}/${slug}`, { limit: 1000 });
+      for (const file of data ?? []) savedPhotos.add(`${slug}/${file.name}`);
+    }),
+  );
+  entries = entries.map((entry) => ({
+    ...entry,
+    hasPhoto: Boolean(entry.participantId) && savedPhotos.has(`${entry.contestSlug}/${entry.participantId}.png`),
+  }));
   const participated = new Map<string, PanelEntry[]>();
   for (const entry of entries) {
     const group = participated.get(entry.contestSlug) ?? [];
@@ -434,7 +455,18 @@ export async function ParentPanel({
                             ) : (
                               <span className="rounded-full bg-white px-2 py-0.5 text-[color:var(--rs-gold)]">Results soon</span>
                             )}
-                            {entryPage ? (
+                            {entryPage && !entry.hasPhoto && entry.participantId ? (
+                              <Link
+                                href={`${entryPage}?child=${entry.participantId}`}
+                                className="ml-auto inline-flex items-center gap-1 rounded-full border border-[color:var(--rs-maroon)] bg-white px-2.5 py-0.5 font-semibold text-[color:var(--rs-maroon)]"
+                              >
+                                <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M12 5v14" />
+                                  <path d="M5 12h14" />
+                                </svg>
+                                Add photo
+                              </Link>
+                            ) : entryPage ? (
                               <a
                                 href={`/api/entry-photo?entry=${entry.id}`}
                                 className="ml-auto inline-flex items-center gap-1 rounded-full bg-[color:var(--rs-maroon)] px-2.5 py-0.5 font-semibold text-white"
