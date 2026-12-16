@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { submitEntry, type EntryState } from "@/app/actions/entries";
+import { saveChild, submitEntry, type EntryState } from "@/app/actions/entries";
 import { Icon } from "@/components/icon";
 import { payEntryFee } from "@/lib/razorpay-checkout";
 import { ageError, cityError, genderError, instagramError } from "@/lib/validation";
@@ -54,6 +54,8 @@ function EntryRound({
   const [payMessage, setPayMessage] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
   const orderRef = useRef<HTMLInputElement>(null);
+  /** Id of a new child already saved before payment (paid contests). */
+  const savedChildRef = useRef<HTMLInputElement>(null);
   const [fieldErrors, setFieldErrors] = useState<{
     fullName?: string;
     age?: string;
@@ -74,9 +76,30 @@ function EntryRound({
   async function collectFee() {
     setPaying(true);
     setPayMessage("");
+
+    // Save a new child before taking the fee, so a problem with the details
+    // shows up before the parent pays.
+    let participantId = mode === "saved" ? pickedChild : savedChildRef.current?.value || "";
+    if (mode === "new" && !participantId && formRef.current) {
+      const details = new FormData(formRef.current);
+      let saved: Awaited<ReturnType<typeof saveChild>> | null = null;
+      try {
+        saved = await saveChild(details);
+      } catch {
+        saved = null;
+      }
+      if (!saved || !saved.ok) {
+        setPaying(false);
+        setPayMessage(saved && !saved.ok ? saved.message : "The child could not be saved. Check your connection and try again.");
+        return;
+      }
+      participantId = saved.participantId;
+      if (savedChildRef.current) savedChildRef.current.value = participantId;
+    }
+
     const result = await payEntryFee({
       contestSlug: contest.slug,
-      participantId: mode === "saved" ? pickedChild : undefined,
+      participantId: participantId || undefined,
       description: `${contest.title} entry fee`,
     });
     setPaying(false);
@@ -144,6 +167,7 @@ function EntryRound({
     <form ref={formRef} className="flex flex-col gap-5" action={formAction} noValidate onSubmit={onSubmit}>
       <input type="hidden" name="contestSlug" value={contest.slug} />
       <input ref={orderRef} type="hidden" name="paymentOrderId" defaultValue="" />
+      {mode === "new" ? <input ref={savedChildRef} type="hidden" name="participantId" defaultValue="" /> : null}
       {mode === "saved" ? (
         <div>
           <h4 className="rs-step-title">

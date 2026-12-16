@@ -52,6 +52,87 @@ function needsSchema(error: { code?: string; message?: string } | null) {
   );
 }
 
+type ServerClient = Awaited<ReturnType<typeof createClient>>;
+
+/**
+ * Validates the new-child fields and saves the child, or returns the parent's
+ * existing child with the same name and age (so a retry never adds a duplicate).
+ */
+async function createChild(
+  supabase: ServerClient,
+  userId: string,
+  formData: FormData,
+  city: string,
+): Promise<{ id: string; fullName: string } | { message: string }> {
+  const fullName = String(formData.get("fullName") ?? "").trim().replace(/\s+/g, " ");
+  const age = String(formData.get("age") ?? "");
+  const gender = String(formData.get("gender") ?? "");
+  const instagramUrl = String(formData.get("instagramUrl") ?? "").trim();
+
+  if (fullName.length < 2 || fullName.length > 120) return { message: "Enter the full name for the certificate." };
+  const invalidAge = ageError(age);
+  if (invalidAge) return { message: invalidAge };
+  const invalidGender = genderError(gender);
+  if (invalidGender) return { message: invalidGender };
+  const invalidInstagram = instagramError(instagramUrl);
+  if (invalidInstagram) return { message: invalidInstagram };
+
+  const { data: existing } = await supabase
+    .from("participants")
+    .select("id, full_name")
+    .eq("parent_id", userId)
+    .ilike("full_name", fullName.replace(/[\\%_]/g, (match) => `\\${match}`))
+    .eq("age", Number(age))
+    .limit(1)
+    .maybeSingle();
+  if (existing && typeof existing.full_name === "string") return { id: existing.id, fullName: existing.full_name };
+
+  const { data: created, error: createError } = await supabase
+    .from("participants")
+    .insert({
+      parent_id: userId,
+      full_name: fullName,
+      age: Number(age),
+      gender,
+      instagram_url: instagramUrl || null,
+      ...(city ? { city } : {}),
+    })
+    .select("id, full_name")
+    .single();
+  if (needsSchema(createError)) return { message: schemaMessage };
+  if (createError || !created) {
+    console.error("Could not save child", createError?.code, createError?.message);
+    return { message: "We could not save this child. Please try again in a moment." };
+  }
+  return { id: created.id, fullName: created.full_name };
+}
+
+export type SaveChildState = { ok: true; participantId: string; fullName: string } | { ok: false; message: string };
+
+/**
+ * Saves a new child before any payment, so a problem with the details shows up
+ * before the parent pays. The entry itself is still made by submitEntry.
+ */
+export async function saveChild(formData: FormData): Promise<SaveChildState> {
+  if (!isSupabaseConfigured()) return { ok: false, message: supabaseSetupMessage };
+  const city = String(formData.get("city") ?? "").trim().replace(/\s+/g, " ");
+  const invalidCity = cityError(city);
+  if (invalidCity) return { ok: false, message: invalidCity };
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user?.email) return { ok: false, message: "Log in with the parent account before entering a contest." };
+  const limited = await limitEntry(user.email);
+  if (!limited.allowed) return { ok: false, message: limited.message };
+
+  const created = await createChild(supabase, user.id, formData, city);
+  if ("message" in created) return { ok: false, message: created.message };
+  revalidatePath("/parent-panel");
+  return { ok: true, participantId: created.id, fullName: created.fullName };
+}
+
 export async function submitEntry(
   _previous: EntryState,
   formData: FormData,
@@ -156,44 +237,10 @@ export async function submitEntry(
       await createServiceClient().from("participants").update({ city }).eq("id", child.id).eq("parent_id", user.id);
     }
   } else {
-    const fullName = String(formData.get("fullName") ?? "").trim();
-    const age = String(formData.get("age") ?? "");
-    const gender = String(formData.get("gender") ?? "");
-    const instagramUrl = String(formData.get("instagramUrl") ?? "").trim();
-
-    if (fullName.length < 2 || fullName.length > 120) {
-      return { ok: false, message: "Enter the full name for the certificate." };
-    }
-    const invalidAge = ageError(age);
-    if (invalidAge) return { ok: false, message: invalidAge };
-    const invalidGender = genderError(gender);
-    if (invalidGender) return { ok: false, message: invalidGender };
-    const invalidInstagram = instagramError(instagramUrl);
-    if (invalidInstagram) return { ok: false, message: invalidInstagram };
-
-    const { data: created, error: createError } = await supabase
-      .from("participants")
-      .insert({
-        parent_id: user.id,
-        full_name: fullName,
-        age: Number(age),
-        gender,
-        instagram_url: instagramUrl || null,
-        ...(city ? { city } : {}),
-      })
-      .select("id, full_name")
-      .single();
-    if (needsSchema(createError)) return { ok: false, message: schemaMessage };
-    if (createError && !instagramUrl && (createError.code === "23502" || createError.code === "42501")) {
-      // Instagram is still required in the database: supabase/15-optional-instagram.sql has not been run.
-      console.error("Optional Instagram needs supabase/15-optional-instagram.sql", createError.code);
-      return { ok: false, message: "Please add an Instagram profile link for now." };
-    }
-    if (createError || !created) {
-      return { ok: false, message: "We could not save this child. Please try again in a moment." };
-    }
+    const created = await createChild(supabase, user.id, formData, city);
+    if ("message" in created) return { ok: false, message: created.message };
     participantId = created.id;
-    participantName = created.full_name;
+    participantName = created.fullName;
   }
 
   const entryRow = {

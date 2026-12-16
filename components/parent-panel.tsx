@@ -224,7 +224,11 @@ export async function ParentPanel({
   // panel still works on a database where those files have not been run.
   const [codeResult, paymentResult] = await Promise.all([
     supabase.from("entries").select("id, participant_code, payment_id, participant_id").eq("user_id", viewer.id),
-    supabase.from("payments").select("id, amount_paise, payment_id").eq("user_id", viewer.id).eq("status", "paid"),
+    supabase
+      .from("payments")
+      .select("id, amount_paise, payment_id, contest_slug")
+      .eq("user_id", viewer.id)
+      .eq("status", "paid"),
   ]);
   if (!codeResult.error) {
     const paymentsById = new Map(
@@ -249,6 +253,14 @@ export async function ParentPanel({
     );
     entries = entries.map((entry) => ({ ...entry, ...extras.get(entry.id) }));
   }
+  // Paid fees with no entry yet (for example the page closed after paying). The
+  // contest page reuses them, so the parent finishes without paying again.
+  const usedPaymentIds = new Set(
+    (codeResult.error ? [] : (codeResult.data ?? [])).map((row) => String(row.payment_id ?? "")),
+  );
+  const unusedPayments = codeResult.error
+    ? []
+    : (paymentResult.error ? [] : (paymentResult.data ?? [])).filter((row) => !usedPaymentIds.has(String(row.id)));
   const announced = announcedResult.error ? new Set<string>() : announcedSlugs(announcedResult.data);
   const live = applyContestImages(contests, images).filter((contest) => contest.status !== "closed");
   const openSlugs = new Set(live.map((contest) => contest.slug));
@@ -318,6 +330,46 @@ export async function ParentPanel({
             <Stat label="Wins" value={String(wins)} />
           </dl>
         </section>
+
+        {unusedPayments.length > 0 ? (
+          <section aria-label="Finish registration" className="flex flex-col gap-2">
+            {unusedPayments.map((payment) => {
+              const slug = String(payment.contest_slug);
+              const contest = live.find((item) => item.slug === slug);
+              const amount = rupees(Number(payment.amount_paise) / 100);
+              return (
+                <div
+                  key={String(payment.id)}
+                  className="flex flex-col gap-3 rounded-2xl border-2 border-[color:var(--rs-gold)] bg-[color:var(--rs-tint)] p-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div>
+                    <p className="font-bold text-[color:var(--rs-ink)]">
+                      Your {amount} payment{contest ? ` for ${contest.title}` : ""} is saved
+                    </p>
+                    <p className="text-sm text-[color:var(--rs-soft)]">
+                      {contest
+                        ? "Your child is not registered yet. Finish the registration — you will not be charged again."
+                        : "This contest is closed. Please contact us with your payment ID and we will help you."}
+                      {typeof payment.payment_id === "string" ? ` Payment ID ${payment.payment_id}.` : ""}
+                    </p>
+                  </div>
+                  {contest ? (
+                    <Link
+                      href={contestEntryPath(contest.slug, contest.entryPage)}
+                      className="rs-btn flex-none !w-auto px-5"
+                    >
+                      Finish registration
+                    </Link>
+                  ) : (
+                    <Link href="/contact" className="rs-btn rs-btn-ghost flex-none !w-auto px-5">
+                      Contact us
+                    </Link>
+                  )}
+                </div>
+              );
+            })}
+          </section>
+        ) : null}
 
         {/* Tabs */}
         <nav

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
-import { submitEntry } from "@/app/actions/entries";
+import { saveChild, submitEntry } from "@/app/actions/entries";
 import { entryPhotoBucket, entryPhotoFileName, entryPhotoPath } from "@/lib/entry-photos";
 import { payEntryFee } from "@/lib/razorpay-checkout";
 import { createClient } from "@/lib/supabase/client";
@@ -99,7 +99,7 @@ export function MyCultureFrame({
   const [photo, setPhoto] = useState<HTMLImageElement | null>(null);
   const [zoom, setZoom] = useState(1);
   const [over, setOver] = useState(false);
-  const [busy, setBusy] = useState<"" | "paying" | "saving">("");
+  const [busy, setBusy] = useState<"" | "child" | "paying" | "saving">("");
   const [message, setMessage] = useState<Message>(() =>
     startChild
       ? {
@@ -448,13 +448,54 @@ export function MyCultureFrame({
       return;
     }
 
+    // Save a new child first, so a problem with the details shows up before any payment.
+    let target = picked ? { id: picked.id, fullName: picked.fullName } : null;
+    if (!target) {
+      setBusy("child");
+      say("");
+      const childForm = new FormData();
+      childForm.set("fullName", name.trim());
+      childForm.set("age", age.trim());
+      childForm.set("gender", gender);
+      childForm.set("instagramUrl", instagram.trim());
+      childForm.set("city", city.trim());
+      let saved: Awaited<ReturnType<typeof saveChild>> | null = null;
+      try {
+        saved = await saveChild(childForm);
+      } catch {
+        saved = null;
+      }
+      setBusy("");
+      if (!saved || !saved.ok) {
+        say(saved && !saved.ok ? saved.message : "The child could not be saved. Check your connection and try again.", "err");
+        return;
+      }
+      const savedChild: FrameChild = {
+        id: saved.participantId,
+        fullName: saved.fullName,
+        age: Number(age),
+        gender: gender === "girl" ? "girl" : "boy",
+        city: city.trim(),
+      };
+      setChildren((current) =>
+        current.some((child) => child.id === savedChild.id) ? current : [...current, savedChild],
+      );
+      setPickedId(savedChild.id);
+      setMode("saved");
+      target = { id: savedChild.id, fullName: savedChild.fullName };
+      if (registered.has(savedChild.id)) {
+        say(`${savedChild.fullName} is already registered. Tap the button to download the photo.`, "err");
+        return;
+      }
+    }
+
     let orderId = "";
     if (paid) {
       setBusy("paying");
       say("");
       const result = await payEntryFee({
         contestSlug: contest.slug,
-        participantId: picked?.id,
+        participantId: target.id,
         description: `${contest.title} entry fee`,
       });
       if (result.status !== "paid") {
@@ -473,14 +514,7 @@ export function MyCultureFrame({
     form.set("contestSlug", contest.slug);
     form.set("city", city.trim());
     if (orderId) form.set("paymentOrderId", orderId);
-    if (picked) {
-      form.set("participantId", picked.id);
-    } else {
-      form.set("fullName", name.trim());
-      form.set("age", age.trim());
-      form.set("gender", gender);
-      form.set("instagramUrl", instagram.trim());
-    }
+    form.set("participantId", target.id);
 
     let result: Awaited<ReturnType<typeof submitEntry>> = null;
     for (let attempt = 0; attempt < 2 && !result; attempt += 1) {
@@ -511,26 +545,13 @@ export function MyCultureFrame({
       return;
     }
 
-    const childName = picked?.fullName ?? name.trim();
+    const childName = target.fullName;
     if (savedId) {
       setRegistered((current) => new Map(current).set(savedId, savedCode));
       codeRef.current = savedCode;
-      if (!picked) {
-        const child: FrameChild = {
-          id: savedId,
-          fullName: name.trim(),
-          age: Number(age),
-          gender: gender === "girl" ? "girl" : "boy",
-          city: city.trim(),
-        };
-        setChildren((current) => [...current, child]);
-        setPickedId(savedId);
-        setMode("saved");
-      } else {
-        setChildren((current) =>
-          current.map((child) => (child.id === savedId ? { ...child, city: city.trim() } : child)),
-        );
-      }
+      setChildren((current) =>
+        current.map((child) => (child.id === savedId ? { ...child, city: city.trim() } : child)),
+      );
     }
     setFinished(true);
     const png = await downloadPng(childName);
@@ -588,7 +609,9 @@ export function MyCultureFrame({
   }
 
   const buttonLabel =
-    busy === "paying"
+    busy === "child"
+      ? "Saving child..."
+      : busy === "paying"
       ? "Opening payment..."
       : busy === "saving"
         ? "Saving entry..."
