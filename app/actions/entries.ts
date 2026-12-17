@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { impersonatedName, impersonationBlockedMessage } from "@/lib/impersonation";
 import { limitEntry } from "@/lib/public-limits";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured, supabaseSetupMessage } from "@/lib/supabase/env";
@@ -114,6 +115,7 @@ export type SaveChildState = { ok: true; participantId: string; fullName: string
  * before the parent pays. The entry itself is still made by submitEntry.
  */
 export async function saveChild(formData: FormData): Promise<SaveChildState> {
+  if (await impersonatedName()) return { ok: false, message: impersonationBlockedMessage };
   if (!isSupabaseConfigured()) return { ok: false, message: supabaseSetupMessage };
   const city = String(formData.get("city") ?? "").trim().replace(/\s+/g, " ");
   const invalidCity = cityError(city);
@@ -137,6 +139,7 @@ export async function submitEntry(
   _previous: EntryState,
   formData: FormData,
 ): Promise<EntryState> {
+  if (await impersonatedName()) return { ok: false, message: impersonationBlockedMessage };
   const contestSlug = String(formData.get("contestSlug") ?? "").trim();
   const existingId = String(formData.get("participantId") ?? "").trim();
   const paymentOrderId = String(formData.get("paymentOrderId") ?? "").trim();

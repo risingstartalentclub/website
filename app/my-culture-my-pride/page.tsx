@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { MyCultureFrame, type FrameChild } from "@/components/my-culture-frame";
 import { SiteFrame } from "@/components/site-frame";
+import { impersonatedName } from "@/lib/impersonation";
 import { getContests } from "@/lib/get-contests";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
@@ -98,6 +99,7 @@ async function FrameLoader({
   await connection();
   const { child: childParam } = await searchParams;
   const startChildId = typeof childParam === "string" ? childParam : "";
+  const adminView = Boolean(await impersonatedName());
   if (!isSupabaseConfigured()) {
     return (
       <Notice
@@ -166,6 +168,7 @@ async function FrameLoader({
   return (
     <MyCultureFrame
       startChildId={startChildId}
+      adminView={adminView}
       contest={{
         slug: contest.slug,
         title: contest.title,

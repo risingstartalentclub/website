@@ -74,6 +74,7 @@ export function MyCultureFrame({
   registered: registeredList,
   fonts,
   startChildId = "",
+  adminView = false,
 }: {
   contest: FrameContest;
   savedChildren: FrameChild[];
@@ -82,6 +83,8 @@ export function MyCultureFrame({
   fonts: { title: string; body: string };
   /** Opened from the parent panel for an entry with no saved photo: start with this child picked. */
   startChildId?: string;
+  /** An admin is viewing this parent's account: never overwrite the parent's saved poster. */
+  adminView?: boolean;
 }) {
   const startChild = savedChildren.find((child) => child.id === startChildId);
   const [children, setChildren] = useState(savedChildren);
@@ -434,7 +437,7 @@ export function MyCultureFrame({
     if (alreadyIn && picked) {
       const png = await downloadPng(picked.fullName);
       if (png) {
-        void storePhoto(png.file, contest.slug, picked.id);
+        if (!adminView) void storePhoto(png.file, contest.slug, picked.id);
         say("");
         setAdjusting(false);
         setSuccess({
@@ -556,7 +559,7 @@ export function MyCultureFrame({
     setFinished(true);
     const png = await downloadPng(childName);
     if (png) {
-      if (savedId) void storePhoto(png.file, contest.slug, savedId);
+      if (savedId && !adminView) void storePhoto(png.file, contest.slug, savedId);
       say("");
       setAdjusting(false);
       setSuccess({

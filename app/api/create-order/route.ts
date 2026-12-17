@@ -1,3 +1,4 @@
+import { impersonatedName, impersonationBlockedMessage } from "@/lib/impersonation";
 import { findUnusedPayment, recoverPaidOrders } from "@/lib/payments";
 import { limitPayment } from "@/lib/public-limits";
 import {
@@ -18,6 +19,7 @@ function fail(status: number, message: string) {
 }
 
 export async function POST(request: Request) {
+  if (await impersonatedName()) return fail(403, impersonationBlockedMessage);
   if (!isSupabaseConfigured() || !isRazorpayConfigured() || !isServiceRoleConfigured()) {
     return fail(503, paymentSetupMessage);
   }

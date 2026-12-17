@@ -1,7 +1,8 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { impersonatedName, impersonationBlockedMessage, impersonationCookie } from "@/lib/impersonation";
 import { createClient } from "@/lib/supabase/server";
 import { adminPath, isAdminDestination } from "@/lib/admin-path";
 import { parentPanelPath } from "@/lib/parent-panel";
@@ -176,6 +177,7 @@ export async function updatePassword(
   _previous: AuthState,
   formData: FormData,
 ): Promise<AuthState> {
+  if (await impersonatedName()) return { error: impersonationBlockedMessage };
   const password = String(formData.get("password") ?? "");
   const confirmPassword = String(formData.get("confirmPassword") ?? "");
   const invalidPassword = passwordError(password, "signup");
@@ -218,7 +220,10 @@ export async function signOut(formData?: FormData) {
   const scope = formData instanceof FormData && formData.get("scope") === "admin" ? "admin" : "public";
   if (isSupabaseConfigured()) {
     const supabase = await createClient(scope);
-    await supabase.auth.signOut();
+    // In the admin view of a parent, sign out this browser only, never the parent's own devices.
+    const viewingAsAdmin = scope === "public" && Boolean(await impersonatedName());
+    await supabase.auth.signOut(viewingAsAdmin ? { scope: "local" } : undefined);
+    if (viewingAsAdmin) (await cookies()).delete(impersonationCookie);
   }
   if (scope === "admin") redirect("/admin/login");
   redirect(requested && isAdminDestination(requested) ? adminPath : "/");

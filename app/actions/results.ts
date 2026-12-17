@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { impersonatedName, impersonationBlockedMessage } from "@/lib/impersonation";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured, supabaseSetupMessage } from "@/lib/supabase/env";
 import { pincodeError } from "@/lib/validation";
@@ -74,6 +75,7 @@ export async function claimPrize(
   _previous: ResultState,
   formData: FormData,
 ): Promise<ResultState> {
+  if (await impersonatedName()) return { error: impersonationBlockedMessage };
   const entryId = String(formData.get("entryId") ?? "");
   const address = String(formData.get("address") ?? "").trim();
   const city = String(formData.get("city") ?? "").trim();

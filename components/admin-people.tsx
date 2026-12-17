@@ -48,6 +48,22 @@ function PasswordEye({ hidden }: { hidden: boolean }) {
   );
 }
 
+/** Signs the admin in as this parent in a new tab. Logged on the server; the admin view is read-only. */
+function OpenAccount({ person }: { person: AdminPerson }) {
+  return (
+    <form method="post" action="/api/admin/impersonate" target="_blank">
+      <input type="hidden" name="parent" value={person.id} />
+      <button
+        type="submit"
+        title={`See ${person.name}'s parent panel and photo page as they see them`}
+        className="font-label-md text-label-md rounded-lg bg-primary-container px-3 py-1.5 whitespace-nowrap text-on-primary"
+      >
+        Open account
+      </button>
+    </form>
+  );
+}
+
 function AddAdminDialog({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
   const [state, action, pending] = useActionState<AdminCreateState, FormData>(createAdmin, null);
   const [showPassword, setShowPassword] = useState(false);
@@ -236,7 +252,7 @@ export function AdminPeople({
       [person.name, person.email, person.phone, person.city, person.state].join(" ").toLowerCase().includes(needle),
     );
   }, [people, query]);
-  const columns = isAdminList ? ["Name", "Email", "Joined"] : ["Name", "Email", "Mobile", "City", "Joined"];
+  const columns = isAdminList ? ["Name", "Email", "Joined"] : ["Name", "Email", "Mobile", "City", "Joined", "Account"];
   const countLabel =
     people.length === 200
       ? `Showing the latest 200 ${isAdminList ? "admins" : "accounts"}.`
@@ -260,7 +276,15 @@ export function AdminPeople({
         <p className="font-body-sm text-body-sm rounded-lg bg-surface-container-low px-4 py-3 text-primary">{notice}</p>
       ) : null}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="font-body-sm text-body-sm text-on-surface-variant">{countLabel}</p>
+        <div>
+          <p className="font-body-sm text-body-sm text-on-surface-variant">{countLabel}</p>
+          {isAdminList ? null : (
+            <p className="font-body-sm text-body-sm text-on-surface-variant">
+              <b>Open account</b> shows a parent&apos;s panel and photo page in a new tab, as they see them. It is
+              read-only and every use is logged.
+            </p>
+          )}
+        </div>
         <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
           <label className="relative block w-full sm:w-72">
             <span className="sr-only">Search accounts</span>
@@ -329,6 +353,11 @@ export function AdminPeople({
                       </>
                     )}
                     <td className="font-body-sm text-body-sm px-4 py-3 whitespace-nowrap text-on-surface-variant">{person.joined}</td>
+                    {isAdminList ? null : (
+                      <td className="px-4 py-3">
+                        <OpenAccount person={person} />
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -345,6 +374,11 @@ export function AdminPeople({
                   </p>
                 )}
                 <p className="font-label-sm text-label-sm mt-2 text-on-surface-variant">Joined {person.joined}</p>
+                {isAdminList ? null : (
+                  <div className="mt-3">
+                    <OpenAccount person={person} />
+                  </div>
+                )}
               </article>
             ))}
           </div>
