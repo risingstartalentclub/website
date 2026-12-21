@@ -369,6 +369,7 @@ export function AdminContests({
               entries={participants}
               announced={announced.has(opened.slug)}
               ready={entriesReady}
+              hasPhotos={Boolean(opened.entryPage)}
             />
           </>
         )}

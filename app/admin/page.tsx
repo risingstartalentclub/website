@@ -19,6 +19,7 @@ import {
   type AdminPayment,
   type AdminPerson,
 } from "@/lib/admin-path";
+import { entryPhotoBucket, entryPhotoPath } from "@/lib/entry-photos";
 import { getSiteImages } from "@/lib/get-site-images";
 import { isSupabaseConfigured, supabaseSetupMessage } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
@@ -90,7 +91,7 @@ function enquiriesFromRows(rows: unknown): AdminEnquiry[] {
   });
 }
 
-function entriesFromRows(rows: unknown): ContestEntryRow[] {
+function entriesFromRows(rows: unknown, photoUrls: Map<string, string>): ContestEntryRow[] {
   if (!Array.isArray(rows)) return [];
   return rows.flatMap((row) => {
     if (!row || typeof row !== "object") return [];
@@ -116,12 +117,47 @@ function entriesFromRows(rows: unknown): ContestEntryRow[] {
         instagramUrl: typeof profile?.instagram_url === "string" ? profile.instagram_url : null,
         winner: record.is_winner === true,
         participantCode: typeof record.participant_code === "string" ? record.participant_code : "",
+        photoUrl: photoUrls.get(record.id) ?? null,
       },
     ];
   });
 }
 
 type Row = Record<string, unknown>;
+
+/**
+ * Short-lived links to the framed photos saved for one contest's entries
+ * (supabase/14-entry-photos.sql). Entries without a saved photo get no link.
+ */
+async function entryPhotoUrls(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  rows: unknown,
+  contestSlug: string,
+) {
+  const urls = new Map<string, string>();
+  if (!Array.isArray(rows)) return urls;
+  const entryByPath = new Map<string, string>();
+  for (const row of rows as Row[]) {
+    if (
+      row?.contest_slug === contestSlug &&
+      typeof row.id === "string" &&
+      typeof row.user_id === "string" &&
+      typeof row.participant_id === "string"
+    ) {
+      entryByPath.set(entryPhotoPath(row.user_id, contestSlug, row.participant_id), row.id);
+    }
+  }
+  if (entryByPath.size === 0) return urls;
+  const { data, error } = await supabase.storage
+    .from(entryPhotoBucket)
+    .createSignedUrls([...entryByPath.keys()], 60 * 60);
+  if (error || !data) return urls;
+  for (const item of data) {
+    const entryId = item.path ? entryByPath.get(item.path) : undefined;
+    if (entryId && !item.error && item.signedUrl) urls.set(entryId, item.signedUrl);
+  }
+  return urls;
+}
 
 function rowsOf(value: unknown): Row[] {
   return Array.isArray(value) ? value.filter((row): row is Row => Boolean(row) && typeof row === "object") : [];
@@ -247,7 +283,7 @@ async function AdminGate({
         ? supabase
             .from("entries")
             .select(
-              "id, contest_slug, participant_name, is_winner, participant_code, participants(full_name, age, gender, instagram_url)",
+              "id, contest_slug, user_id, participant_id, participant_name, is_winner, participant_code, participants(full_name, age, gender, instagram_url)",
             )
             .order("created_at", { ascending: true })
         : Promise.resolve(null),
@@ -269,7 +305,7 @@ async function AdminGate({
     // supabase/11-participant-code.sql has not been run yet.
     entryRows = (await supabase
       .from("entries")
-      .select("id, contest_slug, participant_name, is_winner, participants(full_name, age, gender, instagram_url)")
+      .select("id, contest_slug, user_id, participant_id, participant_name, is_winner, participants(full_name, age, gender, instagram_url)")
       .order("created_at", { ascending: true })) as typeof entryRows;
   }
 
@@ -286,6 +322,10 @@ async function AdminGate({
       .select(contestColumnsLegacy)
       .order("sort_order", { ascending: true })) as typeof contestsResult;
   }
+
+  const openedSlug = current === "contests" ? contestQuery(contest) : null;
+  const photoUrls =
+    openedSlug && !entryRows?.error ? await entryPhotoUrls(supabase, entryRows?.data, openedSlug) : new Map<string, string>();
 
   const paymentData =
     current === "payments" ? await loadPayments(supabase) : { ready: true, payments: [] as AdminPayment[] };
@@ -304,9 +344,9 @@ async function AdminGate({
           : (contestsResult?.data ?? []).map((row) => contestFromRow(row as ContestRow))
       }
       entriesReady={!entryRows?.error}
-      entries={entriesFromRows(entryRows?.data)}
+      entries={entriesFromRows(entryRows?.data, photoUrls)}
       announcedSlugs={announcedResult?.error ? [] : announcedFromRows(announcedResult?.data)}
-      contestSlug={current === "contests" ? contestQuery(contest) : null}
+      contestSlug={openedSlug}
       peopleReady={!peopleResult?.error}
       people={peopleFromRows(peopleResult?.data, current === "users")}
       enquiriesReady={!enquiryResult?.error}

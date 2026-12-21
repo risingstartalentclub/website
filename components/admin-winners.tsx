@@ -13,6 +13,8 @@ export type ContestEntryRow = {
   instagramUrl: string | null;
   winner: boolean;
   participantCode: string;
+  /** Signed link to the saved framed photo, if there is one. */
+  photoUrl: string | null;
 };
 
 export function ContestParticipants({
@@ -20,14 +22,19 @@ export function ContestParticipants({
   entries,
   announced,
   ready,
+  hasPhotos = false,
 }: {
   contestSlug: string;
   entries: ContestEntryRow[];
+  /** The contest makes a framed photo or poster for each entry. */
+  hasPhotos?: boolean;
   announced: boolean;
   ready: boolean;
 }) {
   const router = useRouter();
   const [state, action, pending] = useActionState<ResultState, FormData>(announceWinners, null);
+  const showPhoto = hasPhotos || entries.some((entry) => entry.photoUrl);
+  const headings = ["Winner", "Code", "Participant", "Age", "Boy / Girl", "Instagram", ...(showPhoto ? ["Photo"] : [])];
 
   useEffect(() => {
     if (state?.message) router.refresh();
@@ -73,7 +80,7 @@ export function ContestParticipants({
           <table className="w-full min-w-[640px] border-collapse text-left">
             <thead className="bg-surface-container-low">
               <tr>
-                {["Winner", "Code", "Participant", "Age", "Boy / Girl", "Instagram"].map((heading) => (
+                {headings.map((heading) => (
                   <th key={heading} className="font-label-sm text-label-sm px-4 py-3 text-on-surface-variant uppercase">
                     {heading}
                   </th>
@@ -103,6 +110,22 @@ export function ContestParticipants({
                       <span className="font-body-sm text-body-sm text-on-surface-variant">—</span>
                     )}
                   </td>
+                  {showPhoto ? (
+                    <td className="px-4 py-3">
+                      {entry.photoUrl ? (
+                        <a href={entry.photoUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open ${entry.name}'s photo`}>
+                          <img
+                            src={entry.photoUrl}
+                            alt={`${entry.name}'s photo`}
+                            loading="lazy"
+                            className="h-14 w-14 rounded-lg object-cover shadow-sm"
+                          />
+                        </a>
+                      ) : (
+                        <span className="font-body-sm text-body-sm text-on-surface-variant">No photo</span>
+                      )}
+                    </td>
+                  ) : null}
                 </tr>
               ))}
             </tbody>
