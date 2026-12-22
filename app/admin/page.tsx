@@ -91,6 +91,16 @@ function enquiriesFromRows(rows: unknown): AdminEnquiry[] {
   });
 }
 
+/** The prize delivery address a winner's parent shared (supabase/4-participants.sql), as one line. */
+function prizeAddressOf(record: Record<string, unknown>) {
+  const part = (key: string) => (typeof record[key] === "string" ? (record[key] as string).trim() : "");
+  const address = part("prize_address");
+  if (!address) return null;
+  const place = [part("prize_city"), part("prize_state")].filter(Boolean).join(", ");
+  const pincode = part("prize_pincode");
+  return [address, place, pincode].filter(Boolean).join(", ");
+}
+
 function entriesFromRows(rows: unknown, photoUrls: Map<string, string>): ContestEntryRow[] {
   if (!Array.isArray(rows)) return [];
   return rows.flatMap((row) => {
@@ -118,6 +128,7 @@ function entriesFromRows(rows: unknown, photoUrls: Map<string, string>): Contest
         winner: record.is_winner === true,
         participantCode: typeof record.participant_code === "string" ? record.participant_code : "",
         photoUrl: photoUrls.get(record.id) ?? null,
+        prizeAddress: prizeAddressOf(record),
       },
     ];
   });
@@ -283,7 +294,7 @@ async function AdminGate({
         ? supabase
             .from("entries")
             .select(
-              "id, contest_slug, user_id, participant_id, participant_name, is_winner, participant_code, participants(full_name, age, gender, instagram_url)",
+              "id, contest_slug, user_id, participant_id, participant_name, is_winner, participant_code, prize_address, prize_city, prize_state, prize_pincode, participants(full_name, age, gender, instagram_url)",
             )
             .order("created_at", { ascending: true })
         : Promise.resolve(null),
@@ -305,7 +316,9 @@ async function AdminGate({
     // supabase/11-participant-code.sql has not been run yet.
     entryRows = (await supabase
       .from("entries")
-      .select("id, contest_slug, user_id, participant_id, participant_name, is_winner, participants(full_name, age, gender, instagram_url)")
+      .select(
+        "id, contest_slug, user_id, participant_id, participant_name, is_winner, prize_address, prize_city, prize_state, prize_pincode, participants(full_name, age, gender, instagram_url)",
+      )
       .order("created_at", { ascending: true })) as typeof entryRows;
   }
 

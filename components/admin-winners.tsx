@@ -15,6 +15,8 @@ export type ContestEntryRow = {
   participantCode: string;
   /** Signed link to the saved framed photo, if there is one. */
   photoUrl: string | null;
+  /** Delivery address the winner's parent shared, if any. */
+  prizeAddress: string | null;
 };
 
 export function ContestParticipants({
@@ -34,7 +36,17 @@ export function ContestParticipants({
   const router = useRouter();
   const [state, action, pending] = useActionState<ResultState, FormData>(announceWinners, null);
   const showPhoto = hasPhotos || entries.some((entry) => entry.photoUrl);
-  const headings = ["Winner", "Code", "Participant", "Age", "Boy / Girl", "Instagram", ...(showPhoto ? ["Photo"] : [])];
+  const showPrize = entries.some((entry) => entry.winner || entry.prizeAddress);
+  const headings = [
+    "Winner",
+    "Code",
+    "Participant",
+    "Age",
+    "Boy / Girl",
+    "Instagram",
+    ...(showPhoto ? ["Photo"] : []),
+    ...(showPrize ? ["Prize address"] : []),
+  ];
 
   useEffect(() => {
     if (state?.message) router.refresh();
@@ -123,6 +135,19 @@ export function ContestParticipants({
                         </a>
                       ) : (
                         <span className="font-body-sm text-body-sm text-on-surface-variant">No photo</span>
+                      )}
+                    </td>
+                  ) : null}
+                  {showPrize ? (
+                    <td className="px-4 py-3">
+                      {entry.prizeAddress ? (
+                        <p className="font-body-sm text-body-sm max-w-[260px] whitespace-pre-line text-on-surface">
+                          {entry.prizeAddress}
+                        </p>
+                      ) : entry.winner ? (
+                        <span className="font-body-sm text-body-sm text-on-surface-variant">Not shared yet</span>
+                      ) : (
+                        <span className="font-body-sm text-body-sm text-on-surface-variant">—</span>
                       )}
                     </td>
                   ) : null}
